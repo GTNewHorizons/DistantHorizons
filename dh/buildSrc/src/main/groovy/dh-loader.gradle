@@ -387,6 +387,9 @@ dependencies {
 
     // NightConfig: implementation in core (bundled) but Unimined strips it from compile classpath
     compileOnly("com.electronwill.night-config:toml:${rootProject.nightconfig_version}")
+    if (rootProject.minecraft_version == '1.7.10' && project.name in ['common', 'forge17']) {
+        compileOnly("curse.maven:thaumcraft-223628:2227552") { transitive = false }
+    }
 
     // Core & API projects — bundled into shadow jar
     coreProjects(project(":core"))

@@ -33,7 +33,11 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.misc.IMutableBlockPosWr
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 #if MC_VER <= MC_1_7_10
+import cpw.mods.fml.common.Loader;
 import net.minecraft.block.Block;
+import net.minecraft.world.ChunkPosition;
+import thaumcraft.common.blocks.BlockWarded;
+import thaumcraft.common.tiles.TileWarded;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.chunk.Chunk;
 import com.seibel.distanthorizons.common.backports.FakeBlockState;
@@ -91,6 +95,10 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 public class ChunkWrapper implements IChunkWrapper
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
+
+	#if MC_VER <= MC_1_7_10
+	private static final boolean THAUMCRAFT_LOADED = Loader.isModLoaded("Thaumcraft");
+	#endif
 	
 	/** can be used for interactions with the underlying chunk where creating new BlockPos objects could cause issues for the garbage collector. */
 	#if MC_VER <= MC_1_7_10
@@ -512,9 +520,7 @@ public class ChunkWrapper implements IChunkWrapper
 		#if MC_VER <= MC_1_7_10
 		try
 		{
-			final Block block = this.chunk.getBlock(relX, relY, relZ);
-			final int meta = this.chunk.getBlockMetadata(relX, relY, relZ);
-			return BlockStateWrapper.fromBlockState(block, meta, this.wrappedLevel);
+			return this.getLegacyBlockState(relX, relY, relZ, null);
 		}
 		catch (Exception e)
 		{
@@ -552,6 +558,43 @@ public class ChunkWrapper implements IChunkWrapper
 		#endif
 	}
 	
+	#if MC_VER <= MC_1_7_10
+	private IBlockStateWrapper getLegacyBlockState(int x, int y, int z, IBlockStateWrapper guess)
+	{
+		Block block = this.chunk.getBlock(x, y, z);
+		if (THAUMCRAFT_LOADED)
+		{
+			IBlockStateWrapper original = ThaumcraftCompat.getOriginalBlockState(block, this.chunk, x, y, z, this.wrappedLevel, guess);
+			if (original != null)
+			{
+				return original;
+			}
+		}
+		return BlockStateWrapper.fromBlockState(block, this.chunk.getBlockMetadata(x, y, z), this.wrappedLevel, guess);
+	}
+
+	private static final class ThaumcraftCompat
+	{
+		private static IBlockStateWrapper getOriginalBlockState(Block block, Chunk chunk, int x, int y, int z, ILevelWrapper level, IBlockStateWrapper guess)
+		{
+			if (block instanceof BlockWarded)
+			{
+				Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, y, z));
+				if (tile instanceof TileWarded)
+				{
+					TileWarded ward = (TileWarded) tile;
+					Block original = ward.block;
+					if (original != null && original != block)
+					{
+						return BlockStateWrapper.fromBlockState(original, ward.blockMd & 15, level, guess);
+					}
+				}
+			}
+			return null;
+		}
+	}
+	#endif
+
 	@Override
 	public IBlockStateWrapper getBlockState(int relX, int relY, int relZ, IMutableBlockPosWrapper mcBlockPos, IBlockStateWrapper guess)
 	{
@@ -560,9 +603,7 @@ public class ChunkWrapper implements IChunkWrapper
 		#if MC_VER <= MC_1_7_10
 		try
 		{
-			final Block block = this.chunk.getBlock(relX, relY, relZ);
-			final int meta = this.chunk.getBlockMetadata(relX, relY, relZ);
-			return BlockStateWrapper.fromBlockState(block, meta, this.wrappedLevel, guess);
+			return this.getLegacyBlockState(relX, relY, relZ, guess);
 		}
 		catch (Exception e)
 		{
