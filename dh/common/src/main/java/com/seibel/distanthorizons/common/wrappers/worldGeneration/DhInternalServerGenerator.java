@@ -348,9 +348,14 @@ public class DhInternalServerGenerator
 				ChunkWrapper chunkWrapper = getChunkFuture.join();
 				if (chunkWrapper != null)
 				{
-					chunkWrapper.createDhHeightMaps();
 					chunkWrappers.add(chunkWrapper);
 				}
+			}
+			
+			// only once all chunks are loaded, populating later ones can still place blocks into earlier ones
+			for (IChunkWrapper chunkWrapper : chunkWrappers)
+			{
+				chunkWrapper.createDhHeightMaps();
 			}
 			
 			
