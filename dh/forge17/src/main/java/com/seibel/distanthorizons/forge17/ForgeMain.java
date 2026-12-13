@@ -24,6 +24,7 @@ import com.seibel.distanthorizons.common.wrappers.modAccessor.IGregTechCommonAcc
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IGtnhLibCommonAccessor;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IHodgePodgeCommonAccessor;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IRpleCommonAccessor;
+import com.seibel.distanthorizons.common.wrappers.worldGeneration.FinishedChunkWriteHandler;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.*;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modLoader.IForgeMain;
 import com.seibel.distanthorizons.forge17.modAccessor.*;
@@ -259,6 +260,7 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 			HodgePodgeAccessor hodgePodgeAccessor = new HodgePodgeAccessor();
 			this.addModCompatAccessor(IHodgePodgeAccessor.class, () -> hodgePodgeAccessor);
 			this.addModCompatAccessor(IHodgePodgeCommonAccessor.class, () -> hodgePodgeAccessor);
+			hodgePodgeAccessor.addFinishedChunkWriteListener(FinishedChunkWriteHandler::onFinishedChunkWrite);
 		}
 
 		// RPLE

@@ -119,7 +119,7 @@ public class ForgeServerProxy implements AbstractModInitializer.IEventProxy
 		ILevelWrapper levelWrapper = ProxyUtil.getLevelWrapper(GetEventLevel(event));
 		ChunkWrapper chunkWrapper = new ChunkWrapper(chunk, levelWrapper);
 		// Only handle event if chunk is ready, otherwise drop the update - we'll get it later during save
-		if (!ChunkWrapper.canSaveChunk(chunk))
+		if (!ChunkWrapper.canSaveServerChunk(chunk))
 	    {
 			return;
 		}
@@ -170,6 +170,11 @@ public class ForgeServerProxy implements AbstractModInitializer.IEventProxy
 		ServerThreadTaskHandler.INSTANCE.queueTask(() ->
 		{
 			Chunk chunk = event.world.getChunkFromBlockCoords(event.x, event.z);
+			if (event.world instanceof WorldServer
+				&& !ChunkWrapper.canSaveServerChunk(chunk))
+			{
+				return null;
+			}
 			ChunkWrapper chunkWrapper = new ChunkWrapper(chunk, wrappedLevel);
 			SharedApi.INSTANCE.applyChunkUpdate(chunkWrapper, wrappedLevel, true);
 			return null;
