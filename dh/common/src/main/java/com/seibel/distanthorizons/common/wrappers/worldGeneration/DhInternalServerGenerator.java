@@ -600,6 +600,15 @@ public class DhInternalServerGenerator
 				// load the target chunk itself
 				#if MC_VER <= MC_1_7_10
 				Chunk chunk = provider.loadChunk(chunkPos.x, chunkPos.z);
+				
+				// The target's own, west, north and north-west populations write into it, so it's only finished once all ran.
+				// MC only starts them when a chunk loads, so not for chunks that were already loaded,
+				// and Hodgepodge defers the ones started inside another population.
+				// The whole 3x3 is loaded now, so MC's check can run all of them, it skips populated chunks.
+				if (chunk != null)
+				{
+					chunk.populateChunk(provider, provider, chunkPos.x, chunkPos.z);
+				}
 				#else
 				Chunk chunk = provider.provideChunk(chunkPos.x, chunkPos.z);
 				#endif
