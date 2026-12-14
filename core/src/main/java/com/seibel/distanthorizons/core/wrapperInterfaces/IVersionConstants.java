@@ -25,15 +25,19 @@ import com.seibel.distanthorizons.coreapi.interfaces.dependencyInjection.IBindab
 /**
  * A singleton that contains variables specific to each version of Minecraft
  * which can be used to change how DH-Core runs. For example: After MC 1.17
- * blocks can be negative, which changes how we generate LODs.
+ * block Y positions can be negative.
  *
  * @author James Seibel
- * @version 3-5-2022
  */
 public interface IVersionConstants extends IBindable
 {
 	String getMinecraftVersion();
 	
 	EDhApiRenderingEngine getDefaultRenderingEngine();
+	
+	/** MC 26.4+ only supports the Blaze3D rendering engine */
+	boolean getOpenGlRenderingEngineSupported();
+	
+	
 	
 }

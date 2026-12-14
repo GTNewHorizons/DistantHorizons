@@ -27,6 +27,7 @@ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
+import com.seibel.distanthorizons.core.wrapperInterfaces.IVersionConstants;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.misc.IDependencySetup;
 
@@ -73,9 +74,19 @@ private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTA
 	@Override 
 	public boolean shouldShowEnum(EDhApiRenderingEngine enumValue)
 	{
+		// don't show OpenGL if MC is set to use Vulkan
 		EDhApiRenderingApi renderApi = MC_RENDER.getMcRenderingApi();
 		if (renderApi == EDhApiRenderingApi.VULKAN
 			&& enumValue == EDhApiRenderingEngine.OPEN_GL)
+		{
+			return false;
+		}
+		
+		// don't show OpenGL if it isn't supported on this MC version
+		IVersionConstants versionConstants = SingletonInjector.INSTANCE.get(IVersionConstants.class);
+		if (enumValue == EDhApiRenderingEngine.OPEN_GL
+			&& versionConstants != null
+			&& !versionConstants.getOpenGlRenderingEngineSupported())
 		{
 			return false;
 		}

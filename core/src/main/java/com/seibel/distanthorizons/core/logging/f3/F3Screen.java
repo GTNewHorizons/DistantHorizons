@@ -22,6 +22,7 @@ package com.seibel.distanthorizons.core.logging.f3;
 import com.seibel.distanthorizons.core.api.internal.ClientApi;
 import com.seibel.distanthorizons.core.api.internal.SharedApi;
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 import com.seibel.distanthorizons.core.jar.ModJarInfo;
@@ -127,9 +128,18 @@ public class F3Screen
 				int posX = DhSectionPos.getX(sectionPos);
 				int posZ = DhSectionPos.getZ(sectionPos);
 				messageList.add("LOD Pos: "+y+detailLevel+"*"+posX+","+posZ+cf);
-				
+			}
+			messageList.add("");
+		}
+		
+		// render data
+		if (Config.Client.Advanced.Debugging.F3Screen.showRendererInfo.get())
+		{
+			if (MC_CLIENT != null)
+			{
 				AbstractDhApiRenderDefinition renderDef = OverrideInjector.INSTANCE.get(AbstractDhApiRenderDefinition.class);
 				messageList.add("Rendering API: "+a+renderDef.getName()+cf);
+				messageList.add(LodBufferContainer.getDebugMenuString());
 			}
 			messageList.add("");
 		}
@@ -137,9 +147,20 @@ public class F3Screen
 		// thread pools
 		if (Config.Client.Advanced.Debugging.F3Screen.showThreadPools.get())
 		{
+			// render loads not handed out yet
+			int waitingRenderLoadCount = 0;
+			for (IDhLevel level : levelIterator)
+			{
+				RenderBufferHandler renderBufferHandler = level.getRenderBufferHandler();
+				if (renderBufferHandler != null)
+				{
+					waitingRenderLoadCount += renderBufferHandler.lodQuadTree.getWaitingRenderLoadCount();
+				}
+			}
+
 			// multi thread pools
 			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("World Gen/Import", ThreadPoolUtil.getWorldGenExecutor()));
-			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("Render Load", ThreadPoolUtil.getRenderLoadingExecutor()));
+			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("Render Load", ThreadPoolUtil.getRenderLoadingExecutor(), waitingRenderLoadCount));
 			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("File Handler", ThreadPoolUtil.getFileHandlerExecutor()));
 			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("Update Propagator", ThreadPoolUtil.getUpdatePropagatorExecutor()));
 			messageList.add(PriorityTaskPicker.Executor.getThreadPoolStatString("LOD Builder", ThreadPoolUtil.getChunkToLodBuilderExecutor()));

@@ -19,29 +19,19 @@
 
 package com.seibel.distanthorizons.core.wrapperInterfaces.block;
 
-import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockFaceTexture;
-import com.seibel.distanthorizons.core.enums.EDhDirection;
-import com.seibel.distanthorizons.coreapi.interfaces.dependencyInjection.IBindable;
+import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Provides the baked {@link BlockFaceTexture} for a given block state and face,
- * used when building textured LODs.
+ * Read access to the block states stored in LOD data, by world position. <br>
+ * Used by {@link IBlockStateWrapper#resolveRenderState}.
  */
-public interface IBlockStateFaceTextureProvider extends IBindable
+public interface ILodBlockLookup
 {
-	/**
-	 * May be slow the first time a given block state is requested
-	 * since the texture needs to be baked.
-	 *
-	 * @param direction which face of the block to get,
-	 *                  only cardinal directions and up/down are valid
-	 * @return null if no texture could be baked for this block state
-	 */
+	/** @return null if the block at the position isn't known, IE it's outside the loaded LOD data */
 	@Nullable
-	BlockFaceTexture getFaceTexture(IBlockStateWrapper blockState, EDhDirection direction);
+	IBlockStateWrapper getBlockState(int blockX, int blockY, int blockZ);
 
-	/** Should be called whenever MC's textures change, IE when resource packs are swapped. */
-	void clear();
+	ILevelWrapper getLevelWrapper();
 
 }

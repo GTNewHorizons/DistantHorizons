@@ -19,12 +19,16 @@
 
 package com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiRenderDefinition;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
+import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+import com.seibel.distanthorizons.core.logging.f3.F3Screen;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos;
 import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
@@ -36,11 +40,13 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRen
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainContainerUniformBufferWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IClientLevelWrapper;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
+import com.seibel.distanthorizons.coreapi.util.StringUtil;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Java representation of one or more OpenGL buffers for rendering.
@@ -55,13 +61,25 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
 	
 	public static final PhantomArrayListPool ARRAY_LIST_POOL = new PhantomArrayListPool("LodBufferContainer");
+
+	/** F3 totals of every uploaded container */
+	private static final AtomicLong TOTAL_BYTE_COUNT = new AtomicLong();
+	private static final AtomicLong TOTAL_QUAD_COUNT = new AtomicLong();
+	private static final AtomicLong TOTAL_BUFFER_COUNT = new AtomicLong();
 	
 	
 	/** the position closest to minimum X/Z infinity and the level's lowest Y */
-	public final DhBlockPos minCornerBlockPos;
+	public final DhApiVec3i minCornerBlockPos;
 	public final long pos;
+	private final EDhApiTerrainVertexFormat vertexFormat;
 	
 	public boolean buffersUploaded = false;
+
+	/** this container's part of the F3 totals */
+	private long byteCount = 0;
+	private long quadCount = 0;
+	private int bufferCount = 0;
+	private boolean countedInTotals = false;
 	
 	/**
 	 * final since this whole object would need to be recreated
@@ -71,6 +89,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	
 	private IDhApiVertexBufferWrapper[] vboOpaqueWrappers;
 	private IDhApiVertexBufferWrapper[] vboTransparentWrappers;
+	private IDhApiVertexBufferWrapper[] vboWithoutSsaoWrappers;
 	
 	private final IDhApiTerrainContainerUniformBufferWrapper uniformContainer;
 	
@@ -81,12 +100,14 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	//==============//
 	//region
 	
-	private LodBufferContainer(long pos, DhBlockPos minCornerBlockPos)
+	private LodBufferContainer(long pos, DhBlockPos minCornerBlockPos, EDhApiTerrainVertexFormat vertexFormat)
 	{
 		this.pos = pos;
-		this.minCornerBlockPos = minCornerBlockPos;
+		this.minCornerBlockPos = new DhApiVec3i(minCornerBlockPos.getX(), minCornerBlockPos.getY(), minCornerBlockPos.getZ());
+		this.vertexFormat = vertexFormat;
 		this.vboOpaqueWrappers = new IDhApiVertexBufferWrapper[0];
 		this.vboTransparentWrappers = new IDhApiVertexBufferWrapper[0];
+		this.vboWithoutSsaoWrappers = new IDhApiVertexBufferWrapper[0];
 		
 		this.uniformContainer = this.renderDef.createLodContainerUniformWrapper();
 	}
@@ -102,7 +123,35 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	
 	@Override public IDhApiVertexBufferWrapper[] getVboOpaqueWrappers() { return this.vboOpaqueWrappers; }
 	@Override public IDhApiVertexBufferWrapper[] getVboTransparentWrappers() { return this.vboTransparentWrappers; }
+	@Override public IDhApiVertexBufferWrapper[] getVboWithoutSsaoWrappers() { return this.vboWithoutSsaoWrappers; }
 	@Override public IDhApiTerrainContainerUniformBufferWrapper getUniformContainer() { return this.uniformContainer; }
+	
+	@Override public byte getDetailLevel() 
+	{ 
+		// subtract DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL so API users see a 0+ detail level
+		// instead of our internal 6+ detail level
+		return (byte)(DhSectionPos.getDetailLevel(this.pos) - DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL); 
+	}
+	@Override public int getLodPosX() { return DhSectionPos.getX(this.pos); }
+	@Override public int getLodPosZ() { return DhSectionPos.getZ(this.pos); }
+	
+	@Override public DhApiVec3i getMinCornerBlockPos() { return this.minCornerBlockPos; }
+	
+	public boolean isIncompatibleWith(AbstractDhApiRenderDefinition renderDefinition)
+	{
+		return this.renderDef != renderDefinition
+			|| this.vertexFormat != renderDefinition.getTerrainVertexFormat();
+	}
+
+	public static String getDebugMenuString()
+	{
+		String y = MinecraftTextFormat.YELLOW;
+		String cf = MinecraftTextFormat.CLEAR_FORMATTING;
+
+		return "LOD Buffers: "+y+F3Screen.NUMBER_FORMAT.format(TOTAL_BUFFER_COUNT.get())+cf
+			+", Quads: "+y+F3Screen.NUMBER_FORMAT.format(TOTAL_QUAD_COUNT.get())+cf
+			+", VRAM: "+y+StringUtil.convertBytesToHumanReadable(TOTAL_BYTE_COUNT.get())+cf;
+	}
 	
 	//endregion
 	
@@ -113,11 +162,39 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	//==================//
 	//region
 	
+	private void addBufferSizes(ArrayList<ByteBuffer> vertexBuffers)
+	{
+		for (ByteBuffer vertexBuffer : vertexBuffers)
+		{
+			int bufferByteCount = vertexBuffer.limit() - vertexBuffer.position();
+			this.byteCount += bufferByteCount;
+			// 4 vertices per quad
+			this.quadCount += (bufferByteCount / this.vertexFormat.bytesPerVertex) / 4;
+			this.bufferCount++;
+		}
+	}
+	private synchronized void updateTotals(boolean add)
+	{
+		// close can run without a counted upload
+		if (this.countedInTotals == add)
+		{
+			return;
+		}
+		this.countedInTotals = add;
+
+		long sign = add ? 1 : -1;
+		TOTAL_BYTE_COUNT.addAndGet(sign * this.byteCount);
+		TOTAL_QUAD_COUNT.addAndGet(sign * this.quadCount);
+		TOTAL_BUFFER_COUNT.addAndGet(sign * this.bufferCount);
+	}
+
 	/** Should be run on a DH thread. */
 	public static CompletableFuture<LodBufferContainer> tryMakeAndUploadBuffersAsync(
 		long pos, IClientLevelWrapper clientLevelWrapper,
 		ArrayList<ByteBuffer> opaqueBuffers,
-		ArrayList<ByteBuffer> transparentBuffers
+		ArrayList<ByteBuffer> transparentBuffers,
+		ArrayList<ByteBuffer> withoutSsaoBuffers,
+		EDhApiTerrainVertexFormat vertexFormat
 	)
 	{
 		// new upload needed
@@ -134,18 +211,26 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 			DhSectionPos.getMinCornerBlockX(pos),
 			clientLevelWrapper.getMinHeight(),
 			DhSectionPos.getMinCornerBlockZ(pos));
-		LodBufferContainer bufferContainer = new LodBufferContainer(pos, minCornerBlockPos);
+		LodBufferContainer bufferContainer = new LodBufferContainer(pos, minCornerBlockPos, vertexFormat);
+
+		// for the F3 totals
+		bufferContainer.addBufferSizes(opaqueBuffers);
+		bufferContainer.addBufferSizes(transparentBuffers);
+		bufferContainer.addBufferSizes(withoutSsaoBuffers);
 		
 		// update arrays to contain buffers
 		bufferContainer.vboOpaqueWrappers = resizeWrapperArray(bufferContainer.vboOpaqueWrappers, opaqueBuffers.size());
 		bufferContainer.vboTransparentWrappers = resizeWrapperArray(bufferContainer.vboTransparentWrappers, transparentBuffers.size());
+		bufferContainer.vboWithoutSsaoWrappers = resizeWrapperArray(bufferContainer.vboWithoutSsaoWrappers, withoutSsaoBuffers.size());
 		
 		PhantomArrayListCheckout opaqueIndexCheckout = ARRAY_LIST_POOL.checkoutByteBuffers(opaqueBuffers.size());
 		PhantomArrayListCheckout transparentIndexCheckout = ARRAY_LIST_POOL.checkoutByteBuffers(transparentBuffers.size());
+		PhantomArrayListCheckout withoutSsaoIndexCheckout = ARRAY_LIST_POOL.checkoutByteBuffers(withoutSsaoBuffers.size());
 		future.thenRun(() -> 
 		{
 			opaqueIndexCheckout.close();
 			transparentIndexCheckout.close();
+			withoutSsaoIndexCheckout.close();
 		});
 		
 		// create CPU index buffers if needed.
@@ -154,6 +239,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		boolean useSingleIbo = MC_RENDER.useSingleIbo();
 		@Nullable ArrayList<ByteBuffer> opaqueIndexBuffers = useSingleIbo ? null : bufferContainer.createIndexBuffers(opaqueIndexCheckout, opaqueBuffers);
 		@Nullable ArrayList<ByteBuffer> transparentIndexBuffers = useSingleIbo ? null : bufferContainer.createIndexBuffers(transparentIndexCheckout, transparentBuffers);
+		@Nullable ArrayList<ByteBuffer> withoutSsaoIndexBuffers = useSingleIbo ? null : bufferContainer.createIndexBuffers(withoutSsaoIndexCheckout, withoutSsaoBuffers);
 		
 		//endregion
 		
@@ -178,6 +264,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 				
 				createBufferWrappers(bufferContainer.renderDef, bufferContainer.vboOpaqueWrappers, opaqueBuffers);
 				createBufferWrappers(bufferContainer.renderDef, bufferContainer.vboTransparentWrappers, transparentBuffers);
+				createBufferWrappers(bufferContainer.renderDef, bufferContainer.vboWithoutSsaoWrappers, withoutSsaoBuffers);
 				
 				createFuture.complete(null);
 			}
@@ -216,9 +303,11 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		});
 		createFuture.thenRun(() ->
 		{
-			CompletableFuture<Void> opaqueFuture = uploadBuffersAsync(future, bufferContainer.vboOpaqueWrappers, opaqueBuffers, opaqueIndexBuffers);
-			CompletableFuture<Void> transparentFuture = uploadBuffersAsync(future, bufferContainer.vboTransparentWrappers, transparentBuffers, transparentIndexBuffers);
-			CompletableFuture<Void> uploadFuture = CompletableFuture.allOf(opaqueFuture, transparentFuture);
+			int bytesPerVertex = bufferContainer.vertexFormat.bytesPerVertex;
+			CompletableFuture<Void> opaqueFuture = uploadBuffersAsync(future, bufferContainer.vboOpaqueWrappers, opaqueBuffers, opaqueIndexBuffers, bytesPerVertex);
+			CompletableFuture<Void> transparentFuture = uploadBuffersAsync(future, bufferContainer.vboTransparentWrappers, transparentBuffers, transparentIndexBuffers, bytesPerVertex);
+			CompletableFuture<Void> withoutSsaoFuture = uploadBuffersAsync(future, bufferContainer.vboWithoutSsaoWrappers, withoutSsaoBuffers, withoutSsaoIndexBuffers, bytesPerVertex);
+			CompletableFuture<Void> uploadFuture = CompletableFuture.allOf(opaqueFuture, transparentFuture, withoutSsaoFuture);
 			uploadFuture.exceptionally((Throwable e) ->
 			{
 				// upload failed //
@@ -235,6 +324,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 			{
 				// upload success //
 				bufferContainer.buffersUploaded = true;
+				bufferContainer.updateTotals(true);
 				future.complete(bufferContainer);
 			});
 		});
@@ -255,7 +345,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		{
 			ByteBuffer vertexBuffer = vertexBuffers.get(i);
 			int size = vertexBuffer.limit() - vertexBuffer.position();
-			int maxVertexCount = size / LodQuadBuilder.BYTES_PER_VERTEX;
+			int maxVertexCount = size / this.vertexFormat.bytesPerVertex;
 			int quadCount = (maxVertexCount / 4);
 			
 			ByteBuffer indexBuffer = IndexBufferBuilder.populateBuffer(checkout, i, quadCount);
@@ -310,7 +400,8 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	private static CompletableFuture<Void> uploadBuffersAsync(
 		CompletableFuture<LodBufferContainer> parentFuture,
 		IDhApiVertexBufferWrapper[] vboWrappers, 
-		ArrayList<ByteBuffer> vertexBuffers, @Nullable ArrayList<ByteBuffer> indexBuffers
+		ArrayList<ByteBuffer> vertexBuffers, @Nullable ArrayList<ByteBuffer> indexBuffers,
+		int bytesPerVertex
 		)
 	{
 		ArrayList<CompletableFuture<Void>> uploadFutureList = new ArrayList<>();
@@ -332,7 +423,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 			// index buffers are optional
 			@Nullable final ByteBuffer finalIndexBuffer = (indexBuffers != null) ? indexBuffers.get(vboIndex) : null;
 			
-			final int finalVertexCount = vertexByteBufferToVertexCount(finalVertexBuffer);
+			final int finalVertexCount = vertexByteBufferToVertexCount(finalVertexBuffer, bytesPerVertex);
 			
 			
 			
@@ -434,15 +525,15 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	//================//
 	//region
 	
-	private static int vertexByteBufferToVertexCount(ByteBuffer buffer)
+	private static int vertexByteBufferToVertexCount(ByteBuffer buffer, int bytesPerVertex)
 	{
 		int size = buffer.limit() - buffer.position();
-		int vertexCount = size / LodQuadBuilder.BYTES_PER_VERTEX;
+		int vertexCount = size / bytesPerVertex;
 		return vertexCount;
 	}
 	
 	/** can be used when debugging */
-	public boolean hasNonNullVbos() { return this.vboOpaqueWrappers != null || this.vboTransparentWrappers != null; }
+	public boolean hasNonNullVbos() { return this.vboOpaqueWrappers != null || this.vboTransparentWrappers != null || this.vboWithoutSsaoWrappers != null; }
 	
 	/** can be used when debugging */
 	public int vboBufferCount() 
@@ -457,6 +548,11 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		if (this.vboTransparentWrappers != null)
 		{
 			count += this.vboTransparentWrappers.length;
+		}
+		
+		if (this.vboWithoutSsaoWrappers != null)
+		{
+			count += this.vboWithoutSsaoWrappers.length;
 		}
 		
 		return count;
@@ -481,11 +577,13 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 	public void close()
 	{
 		this.buffersUploaded = false;
+		this.updateTotals(false);
 		
 		RenderThreadTaskHandler.INSTANCE.queueRunningOnRenderThread("LodBufferContainer Close", () -> 
 		{
 			tryCloseBufferWrapperArray(this.vboOpaqueWrappers);
 			tryCloseBufferWrapperArray(this.vboTransparentWrappers);
+			tryCloseBufferWrapperArray(this.vboWithoutSsaoWrappers);
 			
 			this.uniformContainer.close();
 		});

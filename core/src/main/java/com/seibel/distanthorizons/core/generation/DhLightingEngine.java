@@ -72,13 +72,13 @@ public class DhLightingEngine
 	 * Used for dataSource lighting. <br> 
 	 * Packed as alternating x and z offsets. 
 	 */
-	private static final byte[] ADJACENT_DIRECTION_OFFSETS = new byte[]
-			{
-					-1, 0,
-					+1, 0,
-					0, -1,
-					0, +1
-			};
+	private static final byte[] ADJACENT_HORIZONTAL_DIRECTION_OFFSETS = new byte[]
+	{
+			-1, 0,
+			+1, 0,
+			0, -1,
+			0, +1
+	};
 	
 	
 	
@@ -182,19 +182,29 @@ public class DhLightingEngine
 					
 					if (updateBlockLight)
 					{
+						IMutableBlockPosWrapper mcBlockPos = neighborChunk.getMutableBlockPosWrapper();
+						IBlockStateWrapper previousBlockState = null;
+						
 						ArrayList<DhBlockPos> blockLightPosList = neighborChunk.getWorldBlockLightPosList();
 						for (int blockLightIndex = 0; blockLightIndex < blockLightPosList.size(); blockLightIndex++) // using iterators in high traffic areas can cause GC issues due to allocating a bunch of iterators, use an indexed for-loop instead
 						{
 							DhBlockPos blockLightPos = blockLightPosList.get(blockLightIndex);
 							blockLightPos.mutateToChunkRelativePos(relLightBlockPos);
 							
-							// get the light
-							IBlockStateWrapper blockState = neighborChunk.getBlockState(relLightBlockPos);
-							int lightValue = blockState.getLightEmission();
-							blockLightWorldPosQueue.push(blockLightPos.getX(), blockLightPos.getY(), blockLightPos.getZ(), lightValue);
+							previousBlockState = neighborChunk.getBlockState(relLightBlockPos.getX(), relLightBlockPos.getY(), relLightBlockPos.getZ(), mcBlockPos, previousBlockState);
 							
-							// set the light
+							// get and set the light for this block
+							int lightValue = previousBlockState.getLightEmission();
 							neighborChunk.setDhBlockLight(relLightBlockPos.getX(), relLightBlockPos.getY(), relLightBlockPos.getZ(), lightValue);
+							
+							// Big Globe has a massive number of light emitting blocks that likely won't affect
+							// an LODs appearance (ie molten_rock), and skipping them significantly improves lighting speed.
+							if (previousBlockState.getSerialString().contains("bigglobe"))
+							{
+								continue;
+							}
+							
+							blockLightWorldPosQueue.push(blockLightPos.getX(), blockLightPos.getY(), blockLightPos.getZ(), lightValue);
 						}
 					}
 					
@@ -622,10 +632,10 @@ public class DhLightingEngine
 		int minY = FullDataPointUtil.getBottomY(dataPoint);
 		int maxY = FullDataPointUtil.getHeight(dataPoint) + minY;
 		// try to propagate in all 4 directions.
-		for (int offsetIndex = 0; offsetIndex < ADJACENT_DIRECTION_OFFSETS.length; )
+		for (int offsetIndex = 0; offsetIndex < ADJACENT_HORIZONTAL_DIRECTION_OFFSETS.length; )
 		{
-			int adjacentX = relativeX + ADJACENT_DIRECTION_OFFSETS[offsetIndex++];
-			int adjacentZ = relativeZ + ADJACENT_DIRECTION_OFFSETS[offsetIndex++];
+			int adjacentX = relativeX + ADJACENT_HORIZONTAL_DIRECTION_OFFSETS[offsetIndex++];
+			int adjacentZ = relativeZ + ADJACENT_HORIZONTAL_DIRECTION_OFFSETS[offsetIndex++];
 			
 			// check if the adjacent position is within the bounds of this data source...
 			if (adjacentX >= 0 && adjacentX < FullDataSourceV2.WIDTH && adjacentZ >= 0 && adjacentZ < FullDataSourceV2.WIDTH)

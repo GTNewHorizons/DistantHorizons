@@ -1,9 +1,6 @@
 #version 330 core
 
-in uvec4 vPosition;
-in vec4 color;
-// x: iris material id, y: face normal index, zw: block texture tile id (little endian)
-in uvec4 irisData;
+#include <distanthorizons:terrain_decode.glsl>
 
 out vec4 vPos;
 out vec4 vertexColor;
@@ -13,6 +10,8 @@ out float vertexYPos;
 out vec3 vBlockPos;
 flat out uint vNormalIndex;
 flat out uint vTextureTileId;
+out vec2 vModelUv;
+flat out uint vUsesModelUv;
 
 uniform bool uIsWhiteWorld;
 
@@ -28,6 +27,9 @@ uniform float uEarthRadius;
 uniform float uFrameMod8;
 uniform float uViewWidth;
 uniform float uViewHeight;
+
+// fraction of their distance flat models are pulled toward the camera
+const float FLAT_MODEL_PULL = 0.001;
 
 
 vec2 jitterOffsets[8] = vec2[8](
@@ -59,17 +61,22 @@ vec2 TAAJitter(vec2 coord, float w)
  */
 void main()
 {
-    vPos = vPosition; // This is so it can be passed to the fragment shader
+    DhVertex vertex = dh_decodeVertex(gl_VertexID);
+    vec3 position = vertex.position;
+    vModelUv = vertex.modelUv;
+    vUsesModelUv = vertex.flags & DH_MODEL_UV_FLAG;
     
-    vBlockPos = vec3(vPosition.xyz);
-    vNormalIndex = irisData.y;
-    vTextureTileId = irisData.z | (irisData.w << 8u);
+    vPos = vec4(position, vertex.meta); // This is so it can be passed to the fragment shader
     
-    vertexWorldPos = vPosition.xyz + uModelOffset;
+    vBlockPos = position;
+    vNormalIndex = vertex.normalIndex;
+    vTextureTileId = vertex.textureTileId;
     
-    vertexYPos = vPosition.y + uWorldYOffset;
+    vertexWorldPos = position + uModelOffset;
     
-    uint meta = vPosition.a;
+    vertexYPos = position.y + uWorldYOffset;
+    
+    uint meta = vertex.meta;
     
     uint mirco = (meta & 0xFF00u) >> 8u; // mirco offset which is a xyz 2bit value
     // 0b00 = no offset
@@ -104,13 +111,19 @@ void main()
     
     if (!uIsWhiteWorld)
     {
-        vertexColor *= color;
+        vertexColor *= vertex.color;
+    }
+    
+    // keeps flat models from z-fighting with the block behind them
+    if ((vertex.flags & DH_FLAT_NEAR_SIDE_FLAG) != 0u)
+    {
+        vertexWorldPos *= 1.0 - FLAT_MODEL_PULL;
     }
     
     gl_Position = uCombinedMatrix * vec4(vertexWorldPos, 1.0);
 
     // -1 if TAA is diabled
-    if (uFrameMod8 > 0)
+    if (uFrameMod8 >= 0.0)
     {
         // jittering the model around is necessary to smooth out TAA properly
         gl_Position.xy = TAAJitter(gl_Position.xy, gl_Position.w);

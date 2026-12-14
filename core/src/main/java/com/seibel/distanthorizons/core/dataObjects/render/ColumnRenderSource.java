@@ -20,19 +20,24 @@
 package com.seibel.distanthorizons.core.dataObjects.render;
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiVerticalQuality;
-import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockTextureRegistry;
+import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiRenderDefinition;
+import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
+import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+import com.seibel.distanthorizons.core.sql.dto.util.FullDataMinMaxPosUtil;
 import com.seibel.distanthorizons.core.util.RenderDataPointReducingList;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.AbstractPhantomArrayList;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListPool;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView;
 import com.seibel.distanthorizons.core.util.RenderDataPointUtil;
+import com.seibel.distanthorizons.core.util.RenderDataPointAttributeUtil;
 import com.seibel.distanthorizons.core.config.Config;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import com.seibel.distanthorizons.core.logging.DhLogger;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Stores the render data used to generate OpenGL buffers.
@@ -46,13 +51,6 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	/** measured in data columns */
 	public static final int WIDTH = 64;
 	
-	/** 
-	 * Texture palettes are indexed by unsigned bytes. <Br>
-	 * This limitation is also done so a single LOD doesn't take
-	 * up every possible texture ID available to the world.
-	 */
-	public static final int MAX_TEXTURE_PALETTE_SIZE = 256;
-	
 	public static final PhantomArrayListPool ARRAY_LIST_POOL = new PhantomArrayListPool("Render Source");
 	
 	
@@ -64,6 +62,12 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	public int maxVerticalSliceCount;
 	public long pos;
 	public int yOffset;
+	
+	/** the columns this source holds, min is inclusive, max is exclusive */
+	public final int minX;
+	public final int maxX;
+	public final int minZ;
+	public final int maxZ;
 	
 	public final LongArrayList renderDataContainer;
 	/**
@@ -77,18 +81,19 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	 */
 	public final LongArrayList voidRenderDataContainer;
 	
+	/** set and fluid data for each data point, see {@link RenderDataPointAttributeUtil} */
+	private final ByteArrayList attributeContainer;
+	/** 1 for columns that don't draw block models */
+	private final ByteArrayList modelsDisabledByColumn;
 	/**
-	 * Parallel to {@link ColumnRenderSource#renderDataContainer},
-	 * each byte is an index into {@link ColumnRenderSource#texturePalette}. <br>
-	 * Empty when textured LODs are disabled or this section's
-	 * detail level is too low to show textures.
+	 * Palette index -> block ID and {@link BlockRenderRegistry} set id. <br>
+	 * Index 0 is always the flat set with block ID 0.
 	 */
-	public final ByteArrayList textureSetPaletteIndices;
-	/**
-	 * Palette index -> {@link BlockTextureRegistry} set id. <br>
-	 * Index {@link BlockTextureRegistry#UNTEXTURED_ID} is always the flat "no texture" set.
-	 */
-	public final ShortArrayList texturePalette = new ShortArrayList();
+	private final LongArrayList palette = new LongArrayList();
+	/** palette entry -> palette index */
+	private final Long2IntOpenHashMap paletteIndexByEntry = new Long2IntOpenHashMap();
+	private final boolean storesSetIds;
+	private final boolean usesTextures;
 	
 	private boolean isEmpty = true;
 	
@@ -99,31 +104,56 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	//==============//
 	//region
 	
-	public static ColumnRenderSource createEmpty(long pos, int maxVertSliceCount, int yOffset)
-	{ return new ColumnRenderSource(pos, maxVertSliceCount, yOffset); }
+	public static ColumnRenderSource createEmpty(long pos, int maxVertSliceCount, int yOffset, AbstractDhApiRenderDefinition renderDefinition, @Nullable EDhDirection adjDirection)
+	{ return new ColumnRenderSource(pos, maxVertSliceCount, yOffset, renderDefinition, adjDirection); }
 	/**
 	 * Creates an empty ColumnRenderSource.
 	 *
 	 * @param pos the relative position of the container
 	 * @param maxVertSliceCount the maximum vertical size of the container
+	 * @param adjDirection if not null only the edge row on this side is stored
 	 */
-	private ColumnRenderSource(long pos, int maxVertSliceCount, int yOffset)
+	private ColumnRenderSource(long pos, int maxVertSliceCount, int yOffset, AbstractDhApiRenderDefinition renderDefinition, @Nullable EDhDirection adjDirection)
 	{
-		super(ARRAY_LIST_POOL, 1, 0, 2, 0, 0);
+		super(ARRAY_LIST_POOL, 2, 0, 2, 0, 0);
 		
 		this.pos = pos;
 		this.yOffset = yOffset;
 		
 		this.maxVerticalSliceCount = maxVertSliceCount;
 		
-		int maxDatapointCount = WIDTH * WIDTH * this.maxVerticalSliceCount;
-		this.renderDataContainer = this.pooledArraysCheckout.getLongArray(0, maxDatapointCount);
-		this.voidRenderDataContainer = this.pooledArraysCheckout.getLongArray(1, WIDTH * WIDTH);
+		if (adjDirection == null)
+		{
+			// the full data source is populated
+			this.minX = 0;
+			this.maxX = WIDTH;
+			this.minZ = 0;
+			this.maxZ = WIDTH;
+		}
+		else
+		{
+			// only part of the data source will be populated/needed
+			long encodedMinMaxPos = FullDataMinMaxPosUtil.getEncodedMinMaxPos(adjDirection);
+			this.minX = FullDataMinMaxPosUtil.getAdjMinX(encodedMinMaxPos);
+			this.maxX = FullDataMinMaxPosUtil.getAdjMaxX(encodedMinMaxPos);
+			this.minZ = FullDataMinMaxPosUtil.getAdjMinZ(encodedMinMaxPos);
+			this.maxZ = FullDataMinMaxPosUtil.getAdjMaxZ(encodedMinMaxPos);
+		}
 		
-		// texture ids are only stored for high detail sections
-		int textureIndexCount = texturedLodsEnabledAtDetailLevel(this.getDataDetailLevel()) ? maxDatapointCount : 0;
-		this.textureSetPaletteIndices = this.pooledArraysCheckout.getByteArray(0, textureIndexCount);
-		this.texturePalette.add(BlockTextureRegistry.UNTEXTURED_ID);
+		int columnCount = (this.maxX - this.minX) * (this.maxZ - this.minZ);
+		int maxDatapointCount = columnCount * this.maxVerticalSliceCount;
+		this.renderDataContainer = this.pooledArraysCheckout.getLongArray(0, maxDatapointCount);
+		this.voidRenderDataContainer = this.pooledArraysCheckout.getLongArray(1, columnCount);
+		
+		// set ids are only stored for high detail sections that use textures or block models
+		this.usesTextures = texturedLodsEnabledAtDetailLevel(this.getDataDetailLevel());
+		this.storesSetIds = this.usesTextures
+			|| BlockRenderRegistry.modelsDrawnAtDetailLevel(this.getDataDetailLevel(), renderDefinition);
+		this.palette.add(BlockRenderRegistry.FLAT_SET_ID);
+		this.paletteIndexByEntry.put(BlockRenderRegistry.FLAT_SET_ID, 0);
+		
+		this.attributeContainer = this.pooledArraysCheckout.getByteArray(0, maxDatapointCount * RenderDataPointAttributeUtil.RECORD_SIZE_IN_BYTES);
+		this.modelsDisabledByColumn = this.pooledArraysCheckout.getByteArray(1, columnCount);
 	}
 	private static boolean texturedLodsEnabledAtDetailLevel(byte dataDetailLevel)
 	{
@@ -146,11 +176,11 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	public void populateColumnView(ColumnRenderView view, int posX, int posZ) throws IllegalArgumentException
 	{
 		int dataOffset = this.getDatapointIndex(posX, posZ, 0);
-		int voidDataOffset = this.getVoidDatapointIndex(posX, posZ);
+		int voidDataOffset = this.getColumnIndex(posX, posZ);
 		
 		// don't allow returning views that are outside this render source's bounds
-		if (posX < 0 || posX >= WIDTH
-			|| posZ < 0 || posZ >= WIDTH)
+		if (posX < this.minX || posX >= this.maxX
+			|| posZ < this.minZ || posZ >= this.maxZ)
 		{
 			throw new IllegalArgumentException("Column View pos outside valid range ["+posX+","+posZ+"].");
 		}
@@ -174,70 +204,52 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	
 	
 	
-	//==================//
-	// texture handling //
-	//==================//
+	//====================//
+	// attribute handling //
+	//====================//
 	//region
 	
-	/** @return true if this section is storing texture ids */
-	public boolean hasTextureSetIds() { return !this.textureSetPaletteIndices.isEmpty(); }
+	private int getAttributeOffset(int posX, int posZ, int verticalIndex) { return this.getDatapointIndex(posX, posZ, verticalIndex) * RenderDataPointAttributeUtil.RECORD_SIZE_IN_BYTES; }
 	
-	/**
-	 * @return the {@link BlockTextureRegistry}
-	 *          set id for the given data point, the flat set id if this section isn't storing textures
-	 */
-	public short getTextureSetId(int posX, int posZ, int verticalIndex)
+	public boolean hasSetIds() { return this.storesSetIds; }
+	public boolean usesTextures() { return this.usesTextures; }
+	
+	public void disableModelsInColumn(int posX, int posZ) { this.modelsDisabledByColumn.set(this.getColumnIndex(posX, posZ), (byte) 1); }
+	public boolean columnDrawsModels(int posX, int posZ) { return this.modelsDisabledByColumn.getByte(this.getColumnIndex(posX, posZ)) == 0; }
+	
+	public int getPaletteSize() { return this.palette.size(); }
+	public int getPaletteSetId(int paletteIndex) { return (int) (this.palette.getLong(paletteIndex) & 0xFFFF); }
+	/** the palette can grow while a build is running */
+	public int getPaletteBlockId(int paletteIndex) { return (paletteIndex < this.palette.size()) ? (int) (this.palette.getLong(paletteIndex) >> 16) : 0; }
+
+	/** Sets the set id, block ID and fluid data for the given data point */
+	public void setDataPointAttributes(int posX, int posZ, int verticalIndex, short setId, int blockId, int fluidAmount, boolean waterlogged)
 	{
-		if (!this.hasTextureSetIds())
-		{
-			return BlockTextureRegistry.UNTEXTURED_ID;
-		}
-		
-		int paletteIndex = this.textureSetPaletteIndices.getByte(this.getDatapointIndex(posX, posZ, verticalIndex)) 
-			& 0xFF; // convert from signed byte to unsigned int
-		return this.texturePalette.getShort(paletteIndex);
+		int paletteIndex = this.getOrAddPaletteIndex(setId, blockId);
+		RenderDataPointAttributeUtil.setRecord(this.attributeContainer, this.getAttributeOffset(posX, posZ, verticalIndex), paletteIndex, fluidAmount, waterlogged);
 	}
 	
-	/**
-	 * Stores the texture set id for the given data point,
-	 * does nothing if this section isn't storing textures.
-	 */
-	public void setTextureSetId(int posX, int posZ, int verticalIndex, short textureSetId)
-	{
-		if (!this.hasTextureSetIds())
-		{
-			return;
-		}
-		
-		this.textureSetPaletteIndices.set(
-			this.getDatapointIndex(posX, posZ, verticalIndex),
-			this.getOrAddPaletteIndex(textureSetId));
-	}
+	public int getDataPointPaletteIndex(int posX, int posZ, int verticalIndex)
+	{ return RenderDataPointAttributeUtil.getSetPaletteIndex(this.attributeContainer, this.getAttributeOffset(posX, posZ, verticalIndex)); }
 	
-	private byte getOrAddPaletteIndex(short textureSetId)
+	public int getDataPointFluidAmount(int posX, int posZ, int verticalIndex)
+	{ return RenderDataPointAttributeUtil.getFluidAmount(this.attributeContainer, this.getAttributeOffset(posX, posZ, verticalIndex)); }
+	
+	public boolean isDataPointWaterlogged(int posX, int posZ, int verticalIndex)
+	{ return RenderDataPointAttributeUtil.isWaterlogged(this.attributeContainer, this.getAttributeOffset(posX, posZ, verticalIndex)); }
+	
+	private int getOrAddPaletteIndex(short setId, int blockId)
 	{
-		// linear search is fine, palettes hold the few dozen
-		// distinct block appearances of a single 64x64 section
-		// and most lookups hit the first few entries
-		// TODO: Still see if we can improve this
-		int paletteSize = this.texturePalette.size();
-		for (int i = 0; i < paletteSize; i++)
+		// 65,536 set and block ID pairs fit in 2 byte indices
+		long paletteEntry = ((long) blockId << 16) | (setId & 0xFFFF);
+		int paletteIndex = this.paletteIndexByEntry.getOrDefault(paletteEntry, -1);
+		if (paletteIndex == -1)
 		{
-			if (this.texturePalette.getShort(i) == textureSetId)
-			{
-				return (byte) i;
-			}
+			paletteIndex = this.palette.size();
+			this.palette.add(paletteEntry);
+			this.paletteIndexByEntry.put(paletteEntry, paletteIndex);
 		}
-		
-		if (paletteSize >= MAX_TEXTURE_PALETTE_SIZE)
-		{
-			// sections with too many distinct blocks
-			// gracefully lose textures so they can't take up every possible ID
-			return BlockTextureRegistry.UNTEXTURED_ID;
-		}
-		
-		this.texturePalette.add(textureSetId);
-		return (byte) paletteSize;
+		return paletteIndex;
 	}
 	
 	//endregion
@@ -264,9 +276,9 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 		
 		try (ColumnRenderView columnView = ColumnRenderView.getPooled())
 		{
-			for (int x = 0; x < WIDTH; x++)
+			for (int x = this.minX; x < this.maxX; x++)
 			{
-				for (int z = 0; z < WIDTH; z++)
+				for (int z = this.minZ; z < this.maxZ; z++)
 				{
 					this.populateColumnView(columnView, x, z);
 					for (int i = 0; i < columnView.size; i++)
@@ -286,15 +298,14 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 	
 	private int getDatapointIndex(int posX, int posZ, int verticalIndex)
 	{
-		return (posX * WIDTH * this.maxVerticalSliceCount)
-			+ (posZ * this.maxVerticalSliceCount)
+		return (this.getColumnIndex(posX, posZ) * this.maxVerticalSliceCount)
 			+ verticalIndex;
 	}
 	
-	private int getVoidDatapointIndex(int posX, int posZ)
+	private int getColumnIndex(int posX, int posZ)
 	{
-		return (posX * WIDTH)
-			+ posZ;
+		return ((posX - this.minX) * (this.maxZ - this.minZ))
+			+ (posZ - this.minZ);
 	}
 	
 	//endregion
@@ -325,7 +336,7 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 				for (int y = 0; y < this.maxVerticalSliceCount; y++)
 				{
 					//Converting the dataToHex
-					stringBuilder.append(Long.toHexString(this.getDataPoint(x, z, y)));
+					stringBuilder.append(Long.toHexString(this.getDataPoint(this.minX + x, this.minZ + z, y)));
 					if (y != this.maxVerticalSliceCount - 1)
 						stringBuilder.append(SUBDATA_DELIMITER);
 				}

@@ -20,8 +20,10 @@
 package com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding;
 
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.dataObjects.render.textures.DhBlockModelQuad;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.util.LodUtil;
+import org.jetbrains.annotations.Nullable;
 
 /** Represents a render-able quad. */
 public final class BufferQuad
@@ -50,16 +52,31 @@ public final class BufferQuad
 	public short widthNorthSouthOrHeight;
 	
 	public int color;
-	/** {@link com.seibel.distanthorizons.core.dataObjects.render.textures.BlockTextureRegistry} tile id, 0 = flat color */
+	/** {@link com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry} tile id, 0 = flat color */
 	public short textureTileId;
 	/** used by the Iris shader mod to determine how each LOD should be rendered */
 	public byte irisBlockMaterialId;
+	/** the render definition's block ID */
+	public int blockId;
 	
 	public byte skyLight;
 	public byte blockLight;
 	public EDhDirection direction;
 	
 	public boolean hasError = false;
+	/** How far each top corner is lowered, see {@link FluidSurfaceUtil} */
+	public short topDrops;
+	/** Box face with model uvs */
+	public boolean usesModelUv;
+	/** null for box faces */
+	@Nullable
+	public DhBlockModelQuad modelQuad;
+	/** how far the model is shifted, in {@link DhBlockModelQuad#CORNER_UNITS_PER_BLOCK} */
+	public int modelOffsetX256;
+	public int modelOffsetY256;
+	public int modelOffsetZ256;
+	/** flat models less than 1/16 from a side */
+	public boolean isFlatNearSide;
 	
 	// Pre-computed sort keys to avoid recomputing on every comparison
 	// Slight increase in memory for reduction in cpu usage
@@ -76,7 +93,7 @@ public final class BufferQuad
 	public BufferQuad() {}
 	
 	public void set(short x, short y, short z, short widthEastWest, short widthNorthSouthOrHeight,
-		int color, short textureTileId, byte irisBlockMaterialId, byte skylight, byte blockLight,
+		int color, short textureTileId, byte irisBlockMaterialId, int blockId, byte skylight, byte blockLight,
 		EDhDirection direction)
 	{
 		if (widthEastWest == 0 || widthNorthSouthOrHeight == 0)
@@ -98,9 +115,17 @@ public final class BufferQuad
 		this.color = color;
 		this.textureTileId = textureTileId;
 		this.irisBlockMaterialId = irisBlockMaterialId;
+		this.blockId = blockId;
 		this.skyLight = skylight;
 		this.blockLight = blockLight;
 		this.direction = direction;
+		this.topDrops = 0;
+		this.usesModelUv = false;
+		this.modelQuad = null;
+		this.modelOffsetX256 = 0;
+		this.modelOffsetY256 = 0;
+		this.modelOffsetZ256 = 0;
+		this.isFlatNearSide = false;
 		this.sortKeyEastWest = computeSortKey(direction, true);
 		this.sortKeyNorthSouth = computeSortKey(direction, false);
 	}
@@ -132,18 +157,6 @@ public final class BufferQuad
 	
 	
 	
-	/** compares this quad's position to the given quad using pre-computed sort keys */
-	public int compare(BufferQuad quad, BufferMergeDirectionEnum compareDirection)
-	{
-		if (this.direction != quad.direction)
-			throw new IllegalArgumentException("The other quad is not in the same direction: " + quad.direction + " vs " + this.direction);
-		
-		return compareDirection == BufferMergeDirectionEnum.EastWest
-			? Long.compare(this.sortKeyEastWest, quad.sortKeyEastWest)
-			: Long.compare(this.sortKeyNorthSouth, quad.sortKeyNorthSouth);
-	}
-	
-	
 	/**
 	 * Attempts to merge the given quad into this one.
 	 *
@@ -157,7 +170,16 @@ public final class BufferQuad
 		}
 		
 		// only merge quads that are in the same direction
-		if (this.direction != quad.direction)
+		if (this.direction != quad.direction
+			// sloped quads can't be merged
+			|| this.topDrops != quad.topDrops
+			|| !FluidSurfaceUtil.isFlat(this.topDrops)
+			// model quads keep their shape
+			|| this.modelQuad != null
+			|| quad.modelQuad != null
+			// vertex uvs can't repeat across a merged quad
+			|| this.usesModelUv
+			|| quad.usesModelUv)
 		{
 			return false;
 		}
@@ -318,6 +340,7 @@ public final class BufferQuad
 		if (this.color != quad.color ||
 				this.textureTileId != quad.textureTileId ||
 				this.irisBlockMaterialId != quad.irisBlockMaterialId ||
+				this.blockId != quad.blockId ||
 				this.skyLight != quad.skyLight ||
 				this.blockLight != quad.blockLight)
 		{

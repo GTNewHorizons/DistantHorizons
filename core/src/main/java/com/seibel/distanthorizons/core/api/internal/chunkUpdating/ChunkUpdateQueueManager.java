@@ -12,8 +12,10 @@ import com.seibel.distanthorizons.core.level.IDhLevel;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.logging.f3.F3Screen;
 import com.seibel.distanthorizons.core.pos.DhChunkPos;
+import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable;
 import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.util.ThreadUtil;
+import com.seibel.distanthorizons.core.util.threading.PriorityTaskPicker;
 import com.seibel.distanthorizons.core.util.threading.ThreadPoolUtil;
 import com.seibel.distanthorizons.core.world.EWorldEnvironment;
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -50,8 +52,8 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 	
 	public static final long UPDATE_DEBOUNCE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
 	
-	/** how long to wait between queue checks if the queue was empty */
-	private static final int PROCESS_QUEUE_DELAY_MS = 50;
+	/** limiting task count is needed to prevent infinite task growth if the CPU is overwhelmed */
+	private static final int MAX_EXECUTOR_TASK_COUNT_PER_THREAD = 8;
 	
 	
 	
@@ -60,11 +62,15 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 	
 	
 	private final Set<DhChunkPos> ignoredChunkPosSet = Collections.newSetFromMap(new ConcurrentHashMap<>());
+	private final Set<DhChunkPos> queuedChunkPosSet = Collections.newSetFromMap(new ConcurrentHashMap<>());
 	
 	private final ExecutorService queueingThread;
+	private final Object queueThreadNotifier = new Object();
 	
 	public final ChunkPosQueue updateQueue;
 	public final ChunkPosQueue preUpdateQueue;
+	
+	private final DhBlockPosMutable playerBlockPos = new DhBlockPosMutable(0,0, 0);
 	
 	/** 
 	 * tracking nearby chunks is necessary for lighting
@@ -87,7 +93,7 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 	//=============//
 	// constructor //
 	//=============//
-	//region
+	//region constructor
 	
 	public ChunkUpdateQueueManager(String levelId)
 	{
@@ -98,19 +104,20 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		this.queueingThread.execute(this::runQueueingLoop);
 	}
 	
-	//endregion
+	//endregion constructor
 	
 	
 	
 	//==================//
 	// list/set methods //
 	//==================//
-	//region
+	//region list/set methods
 	
 	public boolean contains(DhChunkPos pos) 
 	{ 
 		return this.updateQueue.contains(pos)
-			|| this.ignoredChunkPosSet.contains(pos)	
+			|| this.ignoredChunkPosSet.contains(pos)
+			|| this.queuedChunkPosSet.contains(pos)
 			|| this.preUpdateQueue.contains(pos); 
 	}
 	
@@ -159,6 +166,12 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		if (remainingSlots <= 0)
 		{
 			this.sendOverloadMessage();
+		}
+		
+		// trigger the update thread to handle these new chunks
+		synchronized(this.queueThreadNotifier)
+		{
+			this.queueThreadNotifier.notifyAll();
 		}
 	}
 	
@@ -212,26 +225,26 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		return existingWrapper.copy();
 	}
 	
-	//endregion
+	//endregion list/set methods
 	
 	
 	
 	//=========//
 	// ignores //
 	//=========//
-	//region
+	//region ignores
 	
 	public void addPosToIgnore(DhChunkPos chunkPos) { this.ignoredChunkPosSet.add(chunkPos); }
 	public void removePosToIgnore(DhChunkPos chunkPos) { this.ignoredChunkPosSet.remove(chunkPos); }
 	
-	//endregion
+	//endregion ignores
 	
 	
 	
 	//===================//
 	// update processing //
 	//===================//
-	//region
+	//region update processing
 	
 	private void runQueueingLoop()
 	{
@@ -246,10 +259,14 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 				if (this.updateQueue.isEmpty() 
 					&& this.preUpdateQueue.isEmpty())
 				{
-					Thread.sleep(PROCESS_QUEUE_DELAY_MS);
-					
 					// clean up to fix expired chunks not being cleaned up if the queue is empty
 					this.queuedChunkWrapperByChunkPos.cleanUp();
+					
+					// wait until more chunks have been added to the queue
+					synchronized(this.queueThreadNotifier)
+					{
+						this.queueThreadNotifier.wait();
+					}
 				}
 			}
 			catch (InterruptedException ignored)
@@ -270,7 +287,8 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		if (MC_CLIENT != null && MC_CLIENT.playerExists())
 		{
 			// Local worlds & multiplayer
-			this.setCenter(MC_CLIENT.getPlayerChunkPos());
+			MC_CLIENT.getPlayerBlockPosMutable(this.playerBlockPos);
+			this.setCenter(this.playerBlockPos);
 			maxUpdateSizeMultiplier = MC_CLIENT.clientConnectedToDedicatedServer() ? 1 : MC_SHARED.getPlayerCount();
 		}
 		else
@@ -333,34 +351,52 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 	
 	private void tryDispatchReadyChunkUpdate()
 	{
-		ChunkUpdateData updateData = this.updateQueue.popClosest();
-		if (updateData == null)
+		ChunkUpdateData peekedUpdateData = this.updateQueue.peekClosest();
+		if (peekedUpdateData == null)
 		{
 			return;
 		}
 		
 		// wait for UPDATE_DEBOUNCE_NANOS before updating
 		// the chunk so we can make sure the neighbors are queued
-		long updateWaitNanoTime = System.nanoTime() - updateData.firstQueuedNanoTime;
+		long updateWaitNanoTime = System.nanoTime() - peekedUpdateData.firstQueuedNanoTime;
 		if (updateWaitNanoTime < UPDATE_DEBOUNCE_NANOS)
 		{
-			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
 			return;
 		}
 		
-		AbstractExecutorService executor = ThreadPoolUtil.getChunkToLodBuilderExecutor();
+		PriorityTaskPicker.Executor executor = ThreadPoolUtil.getChunkToLodBuilderExecutor();
 		if (executor == null)
 		{
-			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
 			return;
 		}
 		
+		// don't let the executor add tasks infinitely
+		// (this can happen when flying around the world faster than the CPU can keep up)
+		if (executor.getQueueSize() > executor.getPoolSize() * MAX_EXECUTOR_TASK_COUNT_PER_THREAD)
+		{
+			return;
+		}
+		
+		ChunkUpdateData updateData = this.updateQueue.popClosest();
 		try
 		{
-			executor.execute(() -> this.processChunkUpdate(updateData));
+			this.queuedChunkPosSet.add(updateData.chunkWrapper.getChunkPos());
+			executor.execute(() ->
+			{
+				try
+				{
+					this.processChunkUpdate(updateData);
+				}
+				finally
+				{
+					this.queuedChunkPosSet.remove(updateData.chunkWrapper.getChunkPos());
+				}
+			});
 		}
 		catch (RejectedExecutionException ignore)
 		{
+			this.queuedChunkPosSet.remove(updateData.chunkWrapper.getChunkPos());
 			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
 		}
 	}
@@ -418,29 +454,29 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		return neighborChunkList;
 	}
 	
-	//endregion
+	//endregion update processing
 	
 	
 	
 	//==================//
 	// position methods //
 	//==================//
-	//region
+	//region position methods
 	
-	public void setCenter(DhChunkPos newCenter)
+	public void setCenter(DhBlockPosMutable newCenter)
 	{
-		this.updateQueue.setCenter(newCenter);
-		this.preUpdateQueue.setCenter(newCenter);
+		this.updateQueue.setCenterChunkPos(newCenter);
+		this.preUpdateQueue.setCenterChunkPos(newCenter);
 	}
 	
-	//endregion
+	//endregion position methods
 	
 	
 	
 	//=========//
 	// F3 Menu //
 	//=========//
-	//region
+	//region F3 Menu
 	
 	public String getDebugMenuString()
 	{
@@ -458,19 +494,19 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		return "Queued chunk updates: "+"("+y+preUpdatingCountStr+cf+" + "+o+updatingCountStr+cf+") ["+queuedCountStr+"/"+maxUpdateCountStr+"]";
 	}
 	
-	//endregion
+	//endregion F3 Menu
 	
 	
 	
 	//================//
 	// base overrides //
 	//================//
-	//region
+	//region base overrides
 	
 	@Override
 	public void close() { this.queueingThread.shutdownNow(); }
 	
-	//endregion
+	//endregion base overrides
 	
 	
 	

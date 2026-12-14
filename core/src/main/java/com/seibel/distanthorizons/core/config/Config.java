@@ -151,6 +151,8 @@ public class Config
 				
 				public static ConfigUiLinkedEntry quickEnableTexturedLods = new ConfigUiLinkedEntry(Texture.enableTexturedLods);
 				public static ConfigCategory texture = new ConfigCategory.Builder().set(Texture.class).build();
+				public static ConfigUiLinkedEntry quickEnableBlockModels = new ConfigUiLinkedEntry(Model.enableBlockModels);
+				public static ConfigCategory model = new ConfigCategory.Builder().set(Model.class).build();
 				public static ConfigUiLinkedEntry quickEnableNoiseTexture = new ConfigUiLinkedEntry(NoiseTexture.enableNoiseTexture);
 				public static ConfigCategory noiseTexture = new ConfigCategory.Builder().set(NoiseTexture.class).build();
 				public static ConfigUISpacer noiseTextureSpacer = new ConfigUISpacer.Builder().build();
@@ -299,13 +301,15 @@ public class Config
 						.build();
 					
 					public static ConfigEntry<EDhApiGrassSideRendering> grassSideRendering = new ConfigEntry.Builder<EDhApiGrassSideRendering>()
-						.set(EDhApiGrassSideRendering.FADE_TO_DIRT)
+						.set(EDhApiGrassSideRendering.GRASS_TOP_BLOCK)
 						.comment(""
 							+ "How should the sides and bottom of grass block LODs render? \n"
 							+ "\n"
 							+ EDhApiGrassSideRendering.AS_GRASS + ": all sides of dirt LOD's render using the top (green) color. \n"
 							+ EDhApiGrassSideRendering.FADE_TO_DIRT + ": sides fade from grass to dirt. \n"
 							+ EDhApiGrassSideRendering.AS_DIRT + ": sides render entirely as dirt. \n"
+							+ EDhApiGrassSideRendering.GRASS_TOP_BLOCK + ": the top block shows the grass side texture, the rest renders as dirt. \n"
+							+ "  Falls back to " + EDhApiGrassSideRendering.FADE_TO_DIRT + " on LODs wider than a block or where textures aren't drawn. \n"
 							+ "")
 						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
 						.build();
@@ -691,7 +695,7 @@ public class Config
 						.build();
 					
 					public static ConfigEntry<String> blocksDontRenderTextureCsv = new ConfigEntry.Builder<String>()
-						.set("minecraft:bamboo")
+						.set("")
 						.setAppearance(EConfigEntryAppearance.ALL)
 						.comment(""
 							+ "A comma separated list of block resource locations \n"
@@ -707,6 +711,7 @@ public class Config
 					public static ConfigEntry<String> blocksDontUseSideTextureCsv = new ConfigEntry.Builder<String>()
 						.set("grass_block," +
 							"mycelium," +
+							"podzol," +
 							"nylium," +
 							"dirt_path," +
 							"grass" +
@@ -749,6 +754,49 @@ public class Config
 							+ "a side uses just part of a modeled block's texture. \n"
 							+ "\n"
 							+ "Example: \"minecraft:beacon\" \n"
+							+ "\n"
+							+ "Changes require a restart. \n"
+							+ "")
+						.build();
+					
+				}
+				
+				public static class Model
+				{
+					public static ConfigEntry<Boolean> enableBlockModels = new ConfigEntry.Builder<Boolean>()
+						.set(true)
+						.comment(""
+							+ "If true nearby LODs will render blocks with their real shape \n"
+							+ "instead of full cubes. \n"
+							+ "If false all LODs render as full cubes. \n"
+							+ " \n"
+							+ "Only applies to the highest detail LODs. \n"
+							+ "")
+						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
+						.addListener(BlockModelConfigEventHandler.INSTANCE)
+						.build();
+					
+					public static ConfigEntry<Boolean> enableNonCollidingBlockModels = new ConfigEntry.Builder<Boolean>()
+						.set(true)
+						.comment(""
+							+ "If true blocks without collision (plants, flowers) \n"
+							+ "also render with their block model. \n"
+							+ " \n"
+							+ "Turned off when LOD block models are turned off. \n"
+							+ "")
+						.setOnlyEnabledWhen(enableBlockModels)
+						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
+						.build();
+					
+					public static ConfigEntry<String> blocksDontRenderModelCsv = new ConfigEntry.Builder<String>()
+						.set("")
+						.setAppearance(EConfigEntryAppearance.ALL)
+						.comment(""
+							+ "A comma separated list of block resource locations \n"
+							+ "that DH won't render with their model. \n"
+							+ "Partial matches/incomplete resource locations will also match. \n"
+							+ "\n"
+							+ "Example: \"minecraft:oak_fence,stairs\" \n"
 							+ "\n"
 							+ "Changes require a restart. \n"
 							+ "")
@@ -886,12 +934,14 @@ public class Config
 						.build();
 					
 					public static ConfigEntry<String> waterSurfaceBlockReplacementCsv = new ConfigEntry.Builder<String>()
+						// TODO Remove this once most shaders support model rendering
 						.set("minecraft:lily_pad")
 						.setAppearance(EConfigEntryAppearance.ALL)
 						.addListener(RenderBlockCacheCsvHandler.INSTANCE)
 						.comment(""
 							+ "A comma separated list of block resource locations that will be removed \n"
 							+ "when on top of water. \n"
+							+ "Blocks drawn with their block model aren't removed. \n"
 							+ "")
 						.build();
 					
@@ -904,6 +954,9 @@ public class Config
 							+ "\n"
 							+ EDhApiBlocksToAvoid.NONE + ": Include all blocks in the LODs \n"
 							+ EDhApiBlocksToAvoid.NON_COLLIDING + ": Only render solid blocks in the LODs (tall grass, torches, etc. will be ignored) \n"
+							+ "\n"
+							+ "Blocks drawn with their block model aren't ignored, \n"
+							+ "plants drawn as models are set by enableNonCollidingBlockModels. \n"
 							+ "")
 						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
 						.build();
@@ -1094,6 +1147,7 @@ public class Config
 						+ "F6 - enable/disable LOD rendering \n"
 						+ "F7 - enable/disable LOD only rendering \n"
 						+ "F8 - cycle through the different debug rendering modes \n"
+						+ "F3+U - also capture the LOD culling frustum (Shift+F3+U to release) \n"
 						+ "")
 					.build();
 				
@@ -1220,7 +1274,7 @@ public class Config
 						.addListener(ReloadLodsConfigEventHandler.INSTANT_INSTANCE)
 						.build();
 					public static ConfigEntry<Integer> columnBuilderDebugDetailLevel = new ConfigEntry.Builder<Integer>()
-						.set((int) DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL)
+						.set(0)
 						.setAppearance(EConfigEntryAppearance.ONLY_IN_GUI)
 						.addListener(ReloadLodsConfigEventHandler.INSTANT_INSTANCE)
 						.build();
@@ -1294,6 +1348,10 @@ public class Config
 					public static ConfigEntry<Boolean> showPlayerPos = new ConfigEntry.Builder<Boolean>()
 						.set(true)
 						.comment("Shows the player's LOD position.")
+						.build();
+					public static ConfigEntry<Boolean> showRendererInfo = new ConfigEntry.Builder<Boolean>()
+						.set(true)
+						.comment("Shows general information about the renderer.")
 						.build();
 					public static ConfigEntry<Integer> playerPosSectionDetailLevel = new ConfigEntry.Builder<Integer>()
 						.setMinDefaultMax(6, 6, 16)
@@ -1443,29 +1501,35 @@ public class Config
 				.addListener(WorldGenPlanConfigEventHandler.INSTANCE)
 				.setShowEnumOptionFunc(WorldGenPlanConfigEventHandler.INSTANCE)
 				.comment(""
-					+ "Defines how LODs will be generated \n"
-					+ "outside the vanilla render distance. \n"
-					+ "In multiplayer, this may be overridden by the server. \n"
+					+ "Configuration for how Distant Horizons generates chunks outside the vanilla render distance. \n"
+					+ "This setting doesn't change how Minecraft generates chunks \n"
+					+ "or how Distant Horizons will convert chunks to LODs within your vanilla render distance. \n"
+					+ "\n"
+					+ "This setting may be overridden by the server when connected\n"
+					+ "to a Distant Horizons supported server.\n"
+					+ "\n"
 					+ "\n"
 					+ EDhApiGeneratorPlan.SURFACE_THEN_CHUNKS + " \n"
-					+ "The rough surface will be generated first \n"
-					+ "then chunks will be generated to fill in \n"
-					+ "missing features (ie trees and villages). \n"
+					+ "The rough surface (without features or structures, ie trees and villages) \n"
+					+ "will be generated first for the full lodChunkRenderDistance \n"
+					+ "then a second more accurate pass of LODs generation \n"
+					+ "will be performed according to generatorPlan. \n"
 					+ "\n"
-					+ "Recommended for modded or vanilla worlds. \n"
+					+ "Recommended for both modded and vanilla worlds.\n"
 					+ "\n"
 					+ EDhApiGeneratorPlan.SURFACE_ONLY + " \n"
 					+ "Only the rough surface will be generated. \n"
-					+ "Chunk features like trees and villages \n"
-					+ "won't be generated. \n"
+					+ "Chunk features like trees and villages won't be generated \n"
+					+ "unless you load them within your vanilla render distance. \n"
 					+ "\n"
 					+ "Recommended for computers that don't have \n"
 					+ "enough CPU power or RAM space to handle \n"
-					+ "the chunk generator. \n"
+					+ " the chunk generator. \n"
 					+ "\n"
 					+ EDhApiGeneratorPlan.CHUNKS_ONLY + " \n"
 					+ "Slower than either surface options, \n"
-					+ "but provides more accurate terrain. \n"
+					+ "but provides more accurate terrain by generating \n"
+					+ "chunks as set by the chunkGeneratorMode config. \n"
 					+ "\n"
 					+ "Recommended for custom worlds \n"
 					+ "where the surface generator would \n"
@@ -1473,6 +1537,8 @@ public class Config
 					+ "\n"
 					+ EDhApiGeneratorPlan.DISABLED + " \n"
 					+ "No distant terrain will be generated. \n"
+					+ "LODs will only be created when you load chunks \n"
+					+ "in your vanilla render distance. \n"
 					+ "\n"
 					+ "")
 				.build();
@@ -1481,21 +1547,32 @@ public class Config
 				.setChatCommandName("generation.chunkMode")
 				.set(EDhApiDistantGeneratorMode.FEATURES)
 				.comment(""
-					+ "How detailed should LODs be generated outside the vanilla render distance? \n"
+					+ "How accurate should LODs be generated outside the vanilla render distance? \n"
 					+ "\n"
 					+ EDhApiDistantGeneratorMode.PRE_EXISTING_ONLY + " \n"
-					+ "Only create LOD data for already generated chunks. \n"
+					+ "Only create LOD data based on already generated chunks. \n"
+					+ "For chunks not already generated LODs won't generate \n"
+					+ "within the lodChunkRenderDistance.\n"
+					+ "Full accuracy.\n"
 					+ "\n"
 					+ EDhApiDistantGeneratorMode.FEATURES + " \n"
-					+ "Generate everything except structures. \n"
-					+ "Note: This may cause world generator bugs or instability when paired with certain world generator mods. \n"
+					+ "Generates everything within the lodChunkRenderDistance \n"
+					+ "but doesn't save any chunks to Minecraft's region files. \n"
+					+ "Structures and Features (ie villages, trees, etc) may generate \n"
+					+ "inaccurately, especially if they cross chunk borders. \n"
+					+ "Inaccurate structures/features can be fixed by traveling \n"
+					+ "to the problematic chunks. \n"
+					+ "\n"
+					+ "For already generated chunks PRE_EXISTING_ONLY accuracy is used. \n"
+					+ "\n"
+					+ "Note: This may cause world generator bugs when paired with \n"
+					+ "certain world generator mods or chunks generated in very old MInecraft versions. \n"
 					+ "\n"
 					+ EDhApiDistantGeneratorMode.INTERNAL_SERVER + " \n"
-					+ "Ask the local server to generate/load each chunk. \n"
-					+ "This is the most compatible and will generate structures correctly, \n"
+					+ "Asks the local server to generate/load each chunk. \n"
+					+ "This is the most compatible, will save chunks to Minecraft's region files \n"
+					+ "and will always generate structures correctly; \n"
 					+ "but may cause server/simulation lag. \n"
-					+ "Note: unlike other modes this option DOES save generated chunks to \n"
-					+ "Minecraft's region files. \n"
 					+ "")
 				.build();
 			

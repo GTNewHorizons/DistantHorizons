@@ -407,6 +407,9 @@ public class PriorityTaskPicker
 		///region
 		
 		public static String getThreadPoolStatString(String displayName, PriorityTaskPicker.Executor pool)
+		{ return getThreadPoolStatString(displayName, pool, 0); }
+		/** waitingTaskCount is for tasks not handed to the pool yet */
+		public static String getThreadPoolStatString(String displayName, PriorityTaskPicker.Executor pool, int waitingTaskCount)
 		{
 			String o = MinecraftTextFormat.ORANGE;
 			String g = MinecraftTextFormat.GREEN;
@@ -418,7 +421,7 @@ public class PriorityTaskPicker
 			
 			NumberFormat numberFormat = F3Screen.NUMBER_FORMAT;
 			
-			String queueSize = (pool != null) ? numberFormat.format(pool.getQueueSize()) : "-";
+			String queueSize = (pool != null) ? numberFormat.format(pool.getQueueSize() + waitingTaskCount) : "-";
 			String completedCount = (pool != null) ? numberFormat.format(pool.getCompletedTaskCount()) : "-";
 			
 			String message = displayName+", Tasks: "+o+queueSize+cf+", Done: "+g+completedCount+cf;

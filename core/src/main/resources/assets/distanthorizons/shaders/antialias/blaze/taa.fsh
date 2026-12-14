@@ -28,6 +28,15 @@ layout (std140) uniform fragUniformBlock
     float uViewHeight;
 
     bool uDepthIsZeroToPositiveOne;
+    bool uIsReverseZDepth;
+    
+    /**
+     * If true the alpha channel is used to denote how much of each pixel
+     * is covered an LOD. <br>
+     * That alpha is used to composite DH into MC without the jittered 
+     * LOD/sky edges shimmering (Needed for MC 26.4+).
+     */
+    bool uOutputCoverage;
 };
 
 
@@ -77,14 +86,47 @@ vec2 reprojectDh(float fragmentDepth, mat4 invMvmProj)
     return (previousPosition.xy / previousPosition.w) * 0.5 + 0.5;
 }
 
-vec3 neighborClamp(vec3 currentColor, vec3 historySample, vec2 texelSize)
+/** 
+ * Returns how much of the pixel is covered by LODs.
+ * If coverage isn't requested the existing alpha is returned unchanged.
+ */
+float calcCoverage(vec2 coord, float currentAlpha)
 {
-    vec3 minColor = currentColor;
-    vec3 maxColor = currentColor;
+    if (!uOutputCoverage)
+    {
+        return currentAlpha;
+    }
+    
+    float fragmentDepth = textureLod(uCurrentDepthSampler, coord, 0.0).r;
+    bool drawnTo;
+    if (uIsReverseZDepth)
+    {
+        drawnTo = (fragmentDepth != 0.0);
+    }
+    else
+    {
+        // a fragment depth of "1" means the fragment wasn't drawn to
+        drawnTo = (fragmentDepth != 1.0);
+    }
+    return drawnTo ? 1.0 : 0.0;
+}
+
+/** returns the current color and coverage at the given position */
+vec4 getCurrentColor(vec2 texPos)
+{
+    vec4 color = textureLod(uCurrentColorSampler, texPos, 0.0);
+    color.a = calcCoverage(texPos, color.a);
+    return color;
+}
+
+vec4 neighborClamp(vec4 current, vec4 historySample, vec2 texelSize)
+{
+    vec4 minColor = current;
+    vec4 maxColor = current;
     for (int i = 0; i < 8; i++)
     {
         vec2 texPos = texCoord + neighbourhoodOffsets[i] * texelSize;
-        vec3 color = textureLod(uCurrentColorSampler, texPos, 0.0).rgb;
+        vec4 color = getCurrentColor(texPos);
         minColor = min(minColor, color);
         maxColor = max(maxColor, color);
     }
@@ -92,17 +134,17 @@ vec3 neighborClamp(vec3 currentColor, vec3 historySample, vec2 texelSize)
 }
 
 /** aka "TAA" */
-vec4 TemporalAntiAlias(inout vec3 color, float prevAlpha)
+vec4 TemporalAntiAlias(vec4 currentColor)
 {
     float dhDepth = textureLod(uCurrentDepthSampler, texCoord, 0.0f).r;
     vec2 prvCoord = reprojectDh(dhDepth, uDhInvMvmProj);
 
-    vec3 historyColor = textureLod(uHistoryColorSampler, prvCoord, 0.0f).rgb;
-    if (historyColor == vec3(0.0f))
+    vec4 historyColor = textureLod(uHistoryColorSampler, prvCoord, 0.0f);
+    if (historyColor.rgb == vec3(0.0f))
     {
-		// if we don't have any history, use the previous color
+		// if we don't have any history, use the current color
 		// Note: this may break for perfectly black areas
-        return vec4(color, prevAlpha);
+        return currentColor;
     }
 
     float blendFactor = 0.0f;
@@ -116,17 +158,19 @@ vec4 TemporalAntiAlias(inout vec3 color, float prevAlpha)
     }
 
     vec2 viewInverse = vec2(1.0f / uViewWidth, 1.0f / uViewHeight);
-    vec3 neighborClampColor = neighborClamp(color, historyColor, viewInverse);
+    vec4 neighborClampColor = neighborClamp(currentColor, historyColor, viewInverse);
 
-    color = mix(color, neighborClampColor, blendFactor);
-    return vec4(color, prevAlpha);
+    vec4 resultColor = mix(currentColor, neighborClampColor, blendFactor);
+    if (!uOutputCoverage)
+    {
+        // keep the current alpha untouched
+        resultColor.a = currentColor.a;
+    }
+    return resultColor;
 }
 
 void main()
 {
-    vec3 currentColor = textureLod(uCurrentColorSampler, texCoord, 0.0).rgb;
-    float prevAlpha = textureLod(uCurrentColorSampler, texCoord, 0.0f).a;
-    
-    vec4 taaColor = TemporalAntiAlias(currentColor, prevAlpha);
-    fragColor = taaColor;
+    vec4 currentColor = getCurrentColor(texCoord);
+    fragColor = TemporalAntiAlias(currentColor);
 }
