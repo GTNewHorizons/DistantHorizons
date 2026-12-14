@@ -24,6 +24,15 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.Identifier;
 #endif
 
+#if MC_VER > MC_26_3_0
+import java.util.Optional;
+import java.util.OptionalInt;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.gui.components.debug.DebugGroup;
+import net.minecraft.core.Registry;
+import net.minecraft.network.chat.Component;
+#endif
+
 #endif
 
 #if MC_VER < MC_1_21_9
@@ -33,6 +42,14 @@ public class DhDebugScreenEntry
 #else
 public class DhDebugScreenEntry implements net.minecraft.client.gui.components.debug.DebugScreenEntry
 {
+	#if MC_VER > MC_26_3_0
+	/**
+	 * MC 26.4 removed {@link DebugScreenDisplayer}'s <code>addLine</code>, all lines must now be in a group. <br>
+	 * {@link DebugGroup}'s constructor is protected, hence the anonymous subclass.
+	 */
+	private static final DebugGroup DH_DEBUG_GROUP = new DebugGroup(Component.literal(ModInfo.READABLE_NAME), OptionalInt.empty(), Optional.empty()) {};
+	#endif
+
 	public static void register()
 	{
 		#if MC_VER <= MC_1_21_11
@@ -56,11 +73,23 @@ public class DhDebugScreenEntry implements net.minecraft.client.gui.components.d
 			// The screen entry
 			new DhDebugScreenEntry()
 		);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		DebugScreenEntries.register(
 			// The id, this will be displayed on the options screen
 			ModInfo.RESOURCE_NAMESPACE,
-			
+
+			// The screen entry
+			new DhDebugScreenEntry()
+		);
+		#else
+		// MC 26.4 moved debug entries into a client registry.
+		// Fabric delays freezing it until after mod initialization, so this works there.
+		// NeoForge freezes it earlier, so NeoforgeMain registers via RegisterEvent instead.
+		Registry.register(
+			BuiltInClientRegistries.DEBUG_SCREEN_ENTRY,
+			// The id, this will be displayed on the options screen
+			Identifier.fromNamespaceAndPath(ModInfo.RESOURCE_NAMESPACE, "distant_horizons"),
+
 			// The screen entry
 			new DhDebugScreenEntry()
 		);
@@ -74,10 +103,14 @@ public class DhDebugScreenEntry implements net.minecraft.client.gui.components.d
 		List<String> messageList = new ArrayList<>();
 		F3Screen.addStringToDisplay(messageList);
 		
+		#if MC_VER <= MC_26_3_0
 		for (String message : messageList)
 		{
 			displayer.addLine(message);
 		}
+		#else
+		displayer.addToGroup(DH_DEBUG_GROUP, messageList);
+		#endif
 		
 		//region
 		

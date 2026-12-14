@@ -10,14 +10,20 @@ public class RenderPipelineBuilderWrapper {}
 import com.mojang.blaze3d.pipeline.*;
 import com.mojang.blaze3d.platform.PolygonMode;
 import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.resources.Identifier;
 #else
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.*;
 import com.mojang.renderpearl.api.textures.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.resources.Identifier;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.vertex.VertexFormat;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
 #endif
 
 #if MC_VER <= MC_1_21_11
@@ -28,7 +34,14 @@ import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.PrimitiveTopology;
+#elif MC_VER <= MC_26_3_0
 #else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#endif
+
+#if MC_VER <= MC_26_1_2
+import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 #endif
 
 import java.io.IOException;
@@ -165,6 +178,24 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 	
+	private final ArrayList<String> texelBufferNames = new ArrayList<>();
+	public RenderPipelineBuilderWrapper withTexelBuffer(String name)
+	{
+		#if MC_VER <= MC_26_1_2
+		this.blazePipelineBuilder.withUniform(name, UniformType.TEXEL_BUFFER, TextureFormat.RGBA8);
+		#else
+		this.texelBufferNames.add(name);
+		#endif
+
+		return this;
+	}
+
+	public RenderPipelineBuilderWrapper withShaderDefine(String name)
+	{
+		this.blazePipelineBuilder.withShaderDefine(name);
+		return this;
+	}
+
 	private VertexFormat vertexFormat = null;
 	public RenderPipelineBuilderWrapper withVertexFormat(VertexFormat vertexFormat)
 	{
@@ -266,8 +297,14 @@ public class RenderPipelineBuilderWrapper
 				case LESS:
 					compareOp = CompareOp.LESS_THAN;
 					break;
+				case LESS_OR_EQUAL:
+					compareOp = CompareOp.LESS_THAN_OR_EQUAL;
+					break;
 				case GREATER:
 					compareOp = CompareOp.GREATER_THAN;
+					break;
+				case GREATER_OR_EQUAL:
+					compareOp = CompareOp.GREATER_THAN_OR_EQUAL;
 					break;
 				
 				default:
@@ -282,12 +319,19 @@ public class RenderPipelineBuilderWrapper
 					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
 				)
 			);
-			#else
+			#elif MC_VER <= MC_26_3_0
 			this.blazePipelineBuilder.withColorTargetState(
 				new ColorTargetState(
 					Optional.ofNullable(this.blendFunction),
 					GpuFormat.RGBA8_UNORM,
 					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
+				)
+			);
+			#else
+			this.blazePipelineBuilder.withColorTargetState(
+				new ColorTargetState(
+					Optional.ofNullable(this.blendFunction),
+					15 /* writeMask */ // TODO what does this "15" represent? James just copied it from MC's internal method 
 				)
 			);
 			#endif
@@ -316,7 +360,9 @@ public class RenderPipelineBuilderWrapper
 					throw new UnsupportedOperationException("No vertex mode defined for type ["+this.vertexMode+"].");
 			}
 			
-			this.blazePipelineBuilder.withVertexFormat(vertexFormat, blazeVertexMode);
+			// quad records have no vertex data
+			VertexFormat blazeVertexFormat = (this.vertexFormat != null) ? this.vertexFormat : DefaultVertexFormat.EMPTY;
+			this.blazePipelineBuilder.withVertexFormat(blazeVertexFormat, blazeVertexMode);
 			#else
 			
 			PrimitiveTopology primitiveTopology;
@@ -336,7 +382,11 @@ public class RenderPipelineBuilderWrapper
 					throw new UnsupportedOperationException("No PrimitiveTopology defined for type ["+this.vertexMode+"].");
 			}
 			
-			this.blazePipelineBuilder.withVertexBinding(0, vertexFormat);
+			// quad records have no vertex data
+			if (this.vertexFormat != null)
+			{
+				this.blazePipelineBuilder.withVertexBinding(0, this.vertexFormat);
+			}
 			this.blazePipelineBuilder.withPrimitiveTopology(primitiveTopology);
 			
 			#endif
@@ -363,6 +413,11 @@ public class RenderPipelineBuilderWrapper
 			for (String name : this.uniformBufferNames)
 			{
 				bindGroupBuilder.withUniform(name, UniformType.UNIFORM_BUFFER);
+			}
+
+			for (String name : this.texelBufferNames)
+			{
+				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT);
 			}
 			
 			BindGroupLayout bindGroup = bindGroupBuilder.build();
@@ -432,7 +487,9 @@ public class RenderPipelineBuilderWrapper
 	{
 		NONE,
 		GREATER,
-		LESS;
+		GREATER_OR_EQUAL,
+		LESS,
+		LESS_OR_EQUAL;
 	}
 	
 	private enum EDhShaderType

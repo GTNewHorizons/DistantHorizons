@@ -123,6 +123,7 @@ public class SharedApi
 				// delayed get because SharedApi will be created before the singleton has been bound
 				DebugWireframeHandler debugWireframeRenderer = SingletonInjector.INSTANCE.get(DebugWireframeHandler.class);
 				debugWireframeRenderer.clearRenderables();
+				debugWireframeRenderer.addStaticReferences();
 				
 				if (MC_RENDER != null)
 				{

@@ -292,7 +292,7 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 	{
 		// there's a rare issue where the exception doesn't
 		// have a message, which can cause problems
-		String message = (e.getMessage() == null) ? e.getMessage() : "No Error message for exception ["+e.getClass().getSimpleName()+"]";
+		String message = (e.getMessage() != null) ? e.getMessage() : "No Error message for exception ["+e.getClass().getSimpleName()+"]";
 		
 		// Only log each message type once.
 		// This is done to prevent logging "No compression mode with the value [2]" 10,000 times 

@@ -290,7 +290,9 @@ public class BlockRenderRegistry
 			}
 		}
 		
-		if (blockState.getMaterialId() == EDhApiBlockMaterial.GRASS.index)
+		// grass and nylium
+		if (blockState.getMaterialId() == EDhApiBlockMaterial.GRASS.index
+			|| (blockState.getMaterialId() == EDhApiBlockMaterial.NETHER_STONE.index && blockState.useBottomTextureForSides()))
 		{
 			faceTileIds = Arrays.copyOf(faceTileIds, GRASS_OVERLAY_TILE_INDEX + 1);
 			
@@ -430,12 +432,12 @@ public class BlockRenderRegistry
 			&& TEXTURE_AND_MODEL_PROVIDER.getModel(blockState).length != 0;
 	}
 	
-	/** Models are only drawn at block detail and need the offset format */
+	/** Models are only drawn at block detail and can't use the base vertex format */
 	public static boolean modelsDrawnAtDetailLevel(byte dataDetailLevel, AbstractDhApiRenderDefinition renderDefinition)
 	{
 		return Config.Client.Advanced.Graphics.Model.enableBlockModels.get()
 			&& dataDetailLevel == LodUtil.BLOCK_DETAIL_LEVEL
-			&& renderDefinition.getTerrainVertexFormat() == EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE_OFFSET;
+			&& renderDefinition.getTerrainVertexFormat() != EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE;
 	}
 	
 	//endregion
@@ -507,7 +509,7 @@ public class BlockRenderRegistry
 	 * relative to the texture's average color.
 	 * 128 = 1.0, 255 = 2.0, ratios above 2.0 are clamped.
 	 *
-	 * @return null if the texture is a single uniform color with no clear pixels, IE flat shading is identical
+	 * @return null if the texture is a single uniform color and alpha with no clear pixels, IE flat shading is identical
 	 */
 	private static byte[] convertColorsToDifferenceRatios(BlockFaceTexture faceTexture, int averageColor)
 	{
@@ -525,6 +527,7 @@ public class BlockRenderRegistry
 		
 		byte[] uploadPixels = new byte[TILE_BYTE_COUNT];
 		boolean anyPixelDiffersFromAverage = false;
+		byte firstAlpha = (byte) ColorUtil.getAlpha(argbPixels[0]);
 		for (int v = 0; v < TextureUtil.TEXTURE_WIDTH_AND_HEIGHT; v++)
 		{
 			for (int u = 0; u < TextureUtil.TEXTURE_WIDTH_AND_HEIGHT; u++)
@@ -567,12 +570,13 @@ public class BlockRenderRegistry
 					// 128 is gray (half-way between 0 and 256)
 					byte averageGray = (byte) 128;
 					
-					// we only care about the texture if it differs from the average block color 
+					// we only care about the texture if it differs from the average block color or alpha value
 					// (represented by gray in the uploaded texture)
 					anyPixelDiffersFromAverage |=
 						red != averageGray
 						|| green != averageGray
-						|| blue != averageGray;
+						|| blue != averageGray
+						|| alpha != firstAlpha;
 				}
 				else
 				{
@@ -640,6 +644,8 @@ public class BlockRenderRegistry
 		this.tilePixelsById.clear();
 		this.tilePixelsById.add(flatTile);
 		this.firstTileIdPendingUpload = 0;
+		
+		DhModelQuadTable.INSTANCE.clear();
 		
 		IBlockStateTextureAndModelProvider textureAndModelProvider = SingletonInjector.INSTANCE.get(IBlockStateTextureAndModelProvider.class);
 		if (textureAndModelProvider != null)

@@ -563,10 +563,11 @@ public class MinecraftClientWrapper extends AbstractMinecraftSharedWrapper imple
 		{
 			MINECRAFT.options.graphicsMode().set(GraphicsStatus.FANCY);
 		}
-		#else
+		#elif MC_VER <= MC_26_2_0
+		// this shouldn't be done on 26.3+ since that version needs OIT for double fading to work
 		LOGGER.info("Disabling improved transparency... "+reasoning);
-			
 		MINECRAFT.options.improvedTransparency().set(false);
+		#else
 		#endif
 	}
 	

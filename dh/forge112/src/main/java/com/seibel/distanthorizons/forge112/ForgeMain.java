@@ -28,6 +28,7 @@ import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhAp
 import com.seibel.distanthorizons.core.wrapperInterfaces.modLoader.IForgeMain;
 import com.seibel.distanthorizons.forge112.modAccessor.IrisAccessor;
 import com.seibel.distanthorizons.forge112.modAccessor.ModChecker;
+import com.seibel.distanthorizons.forge112.modCompat.gregtech.GregTech;
 import com.seibel.distanthorizons.forge112.modCompat.quark.Quark;
 import com.seibel.distanthorizons.forge112.modCompat.sereneseasons.SereneSeasons;
 import com.seibel.distanthorizons.forge112.modCompat.thermaldynamics.ThermalDynamics;
@@ -43,6 +44,9 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccess
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IModChecker;
 import com.seibel.distanthorizons.coreapi.ModInfo;
 import com.seibel.distanthorizons.coreapi.util.ColorUtil;
+import gregtech.common.pipelike.cable.BlockCable;
+import gregtech.common.pipelike.fluidpipe.BlockFluidPipe;
+import gregtech.common.pipelike.itempipe.BlockItemPipe;
 import net.minecraft.block.*;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -84,6 +88,7 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 	public static final boolean IS_LUCRAFT_LOADED = Loader.isModLoaded("lucraftcore");
 	public static final boolean IS_THERMAL_DYNAMICS_LOADED = Loader.isModLoaded("thermaldynamics");
 	public static final boolean IS_SERENE_SEASONS_LOADED = Loader.isModLoaded("sereneseasons");
+	public static final boolean IS_GREGTECH_LOADED = Loader.isModLoaded("gregtech");
 	
 	@Mod.Instance
 	public static ForgeMain instance;
@@ -181,7 +186,7 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 	public void onServerAboutToStart(FMLServerAboutToStartEvent event)
 	{
 		ServerThreadTaskHandler.INSTANCE.reset();
-
+		
 		if (eventHandlerStartServer != null)
 		{
 			eventHandlerStartServer.accept(event.getServer());
@@ -209,7 +214,41 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 		ServerApi.INSTANCE.serverUnloadEvent();
 	}
 	
-	
+	public static class BlockWrapperCreated extends DhApiBlockStateWrapperCreatedEvent
+	{
+		@Override
+		public void blockStateWrapperCreated(DhApiEventParam<EventParam> event)
+		{
+			IBlockState blockState = (IBlockState) event.value.getBlockStateWrapper().getWrappedMcObject();
+			Block block = blockState.getBlock();
+			if (block instanceof BlockGrass || block instanceof BlockBush)
+			{
+				if ((IS_QUARK_LOADED && ModuleLoader.isFeatureEnabled(GreenerGrass.class)) || (IS_SERENE_SEASONS_LOADED))
+				{
+					event.value.setAllowApiColorOverride(true);
+				}
+			}
+			else if (block instanceof BlockLeaves)
+			{
+				if ((IS_QUARK_LOADED && ModuleLoader.isFeatureEnabled(GreenerGrass.class) && GreenerGrass.affectFoliage) || (IS_SERENE_SEASONS_LOADED))
+				{
+					event.value.setAllowApiColorOverride(true);
+				}
+			}
+			else if (IS_THERMAL_DYNAMICS_LOADED && block instanceof BlockDuct)
+			{
+				event.value.setAllowApiColorOverride(true);
+				event.value.setAllowApiTextureOverride(true);
+			}
+			else if (IS_GREGTECH_LOADED && (block instanceof BlockCable || block instanceof BlockFluidPipe || block instanceof BlockItemPipe))
+			{
+				event.value.setAllowApiColorOverride(true);
+				event.value.setAllowApiTextureOverride(true);
+				event.value.setOpacity(16);
+			}
+		}
+		
+	}
 	
 	public static class BlockColorOverrider extends DhApiBlockColorOverrideEvent
 	{
@@ -260,37 +299,36 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 				int finalReturnColor = calculateColorFromTexture(Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getTexture(plankState), ClientBlockStateColorCache.EColorMode.Default);
 				event.value.setColor(ColorUtil.getRed(finalReturnColor), ColorUtil.getGreen(finalReturnColor), ColorUtil.getBlue(finalReturnColor));
 			}
-			
-		}
-		
-	}
-	
-	public static class BlockWrapperCreated extends DhApiBlockStateWrapperCreatedEvent
-	{
-		@Override
-		public void blockStateWrapperCreated(DhApiEventParam<EventParam> event)
-		{
-			IBlockState blockState = (IBlockState) event.value.getBlockStateWrapper().getWrappedMcObject();
-			Block block = blockState.getBlock();
-			if (block instanceof BlockGrass || block instanceof BlockBush)
+			else if (IS_GREGTECH_LOADED)
 			{
-				if ((IS_QUARK_LOADED && ModuleLoader.isFeatureEnabled(GreenerGrass.class)) || (IS_SERENE_SEASONS_LOADED))
+				if (block instanceof BlockCable)
 				{
-					event.value.setAllowApiColorOverride(true);
+					Integer rgbColor = GregTech.getCableColor(block, event.value.getBlockPosX(), event.value.getBlockPosY(), event.value.getBlockPosZ());
+					if (rgbColor == null)
+					{
+						return;
+					}
+					event.value.setColor(255, ColorUtil.getRed(rgbColor), ColorUtil.getGreen(rgbColor), ColorUtil.getBlue(rgbColor));
+				}
+				else if (block instanceof BlockFluidPipe)
+				{
+					Integer rgbColor = GregTech.getFluidPipeColor(block, event.value.getBlockPosX(), event.value.getBlockPosY(), event.value.getBlockPosZ());
+					if (rgbColor == null)
+					{
+						return;
+					}
+					event.value.setColor(255, ColorUtil.getRed(rgbColor), ColorUtil.getGreen(rgbColor), ColorUtil.getBlue(rgbColor));
+				}
+				else if (block instanceof BlockItemPipe)
+				{
+					Integer rgbColor = GregTech.getItemPipeColor(block, event.value.getBlockPosX(), event.value.getBlockPosY(), event.value.getBlockPosZ());
+					if (rgbColor == null)
+					{
+						return;
+					}
+					event.value.setColor(255, ColorUtil.getRed(rgbColor), ColorUtil.getGreen(rgbColor), ColorUtil.getBlue(rgbColor));
 				}
 			}
-			else if (block instanceof BlockLeaves)
-			{
-				if ((IS_QUARK_LOADED && ModuleLoader.isFeatureEnabled(GreenerGrass.class) && GreenerGrass.affectFoliage) || (IS_SERENE_SEASONS_LOADED))
-				{
-					event.value.setAllowApiColorOverride(true);
-				}
-			}
-			else if (IS_THERMAL_DYNAMICS_LOADED && block instanceof BlockDuct)
-			{
-				event.value.setAllowApiColorOverride(true);
-			}
-			
 		}
 		
 	}
@@ -308,6 +346,24 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 			{
 				TextureAtlasSprite sprite = ThermalDynamics.getThermalDynamicDuctTexture(blockState);
 				copySpriteIntoEventParam(sprite, param);
+			}
+			else if (IS_GREGTECH_LOADED)
+			{
+				if (block instanceof BlockCable)
+				{
+					TextureAtlasSprite sprite = GregTech.getCableWireTexture();
+					copySpriteIntoEventParam(sprite, param);
+				}
+				else if (block instanceof BlockFluidPipe)
+				{
+					TextureAtlasSprite sprite = GregTech.getFluidPipeTexture();
+					copySpriteIntoEventParam(sprite, param);
+				}
+				else if (block instanceof BlockItemPipe)
+				{
+					TextureAtlasSprite sprite = GregTech.getItemPipeTexture();
+					copySpriteIntoEventParam(sprite, param);
+				}
 			}
 		}
 		

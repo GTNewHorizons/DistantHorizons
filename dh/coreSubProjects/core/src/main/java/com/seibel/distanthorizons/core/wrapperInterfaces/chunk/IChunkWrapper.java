@@ -229,12 +229,35 @@ public interface IChunkWrapper extends IBindable
 		IBlockStateWrapper previousBlockState = null;
 		
 		
+		// depending on how tall the chunk is, sample more/fewer blocks
+		// in order to improve processing massive chunks
+		int heightStep;
+		{
+			int chunkHeight = maxBuildHeight - minBuildHeight;
+			if (chunkHeight >= 2048)
+			{
+				heightStep = 16;
+			}
+			else if (chunkHeight >= 1024)
+			{
+				heightStep = 8;
+			}
+			else if (chunkHeight >= 512)
+			{
+				heightStep = 4;
+			}
+			else
+			{
+				heightStep = 2;
+			}
+		}
+		
 		// most blocks (only some blocks are sampled since checking every block is a very slow operation)
 		for (int x = 0; x < LodUtil.CHUNK_WIDTH; x+=2)
 		{
 			for (int z = 0; z < LodUtil.CHUNK_WIDTH; z+=2)
 			{
-				for (int y = minBuildHeight; y < maxBuildHeight; y+=2)
+				for (int y = minBuildHeight; y < maxBuildHeight; y += heightStep)
 				{
 					previousBlockState = this.getBlockState(x, y, z, mcBlockPos, previousBlockState);
 					
@@ -277,7 +300,19 @@ public interface IChunkWrapper extends IBindable
 			DhBlockPos pos = lightPosList.get(i);
 			pos.mutateToChunkRelativePos(relPos);
 			
-			hash = (hash * primeBlockMultiplier) + this.getBlockState(relPos.getX(), relPos.getY(), relPos.getZ()).hashCode();
+			previousBlockState = this.getBlockState(relPos.getX(), relPos.getY(), relPos.getZ(), mcBlockPos, previousBlockState);
+			// ignore lava, most of the time lava is underground where we won't notice it
+			// and in BigGlobe their worlds have a lot of constantly flowing lava, 
+			// which trigger chunk save events we don't want to handle
+			if (previousBlockState.isLiquid()
+				// Big Globe has a massive number of light emitting blocks that likely won't affect
+				// an LODs appearance (ie molten_rock).
+				|| previousBlockState.getSerialString().contains("bigglobe"))
+			{
+				continue;
+			}
+			
+			hash = (hash * primeBlockMultiplier) + previousBlockState.hashCode();
 			hash = (hash * primeHeightMultiplier) + relPos.getY();
 		}
 		

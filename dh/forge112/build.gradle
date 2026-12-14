@@ -33,6 +33,8 @@ dependencies {
     addMod('curse.maven:actinium-1-12-2-optimization-1650442:8804052',rootProject.enable_actinium)
 
     addMod('curse.maven:gregtech-ce-unofficial-557242:5519022', rootProject.enable_gregtech)
+    addMod('curse.maven:ctm-267602:2915363', rootProject.enable_gregtech)
+    addMod('curse.maven:codechicken-lib-1-8-242818:2779848', rootProject.enable_gregtech)
     
     addMod('curse.maven:lumenized-1234162:6734060', rootProject.enable_lumenized)
 	

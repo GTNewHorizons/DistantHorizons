@@ -2,14 +2,12 @@
 // needed for "layout(location = 0)" required as as of MC 26.3
 #extension GL_ARB_separate_shader_objects : require
 
-layout(location = 0) in uvec4 vPositionAndMeta; // Meta contains light and micro-offset data
-layout(location = 1) in vec4 vColor;
-// x: iris material, y: normal index, zw: block texture tile id (0 = flat color)
-layout(location = 2) in uvec4 materialNormalTile;
-// xyz: offset inside the block in 256ths, w: flags, see EDhApiTerrainVertexFormat
-layout(location = 3) in uvec4 offsetData;
-// xy: model texture position, zw: normal, see EDhApiTerrainVertexFormat
-layout(location = 4) in uvec4 uvNormal;
+// shaderc needs #include and gl_VertexIndex
+#ifdef DH_COMPILED_WITH_SHADERC
+#include <distanthorizons:terrain_decode.glsl>
+#else
+#moj_import <distanthorizons:terrain_decode.glsl>
+#endif
 
 // order matters, this must match the fragment shader's inputs
 layout(location = 0) out vec3 vPos;
@@ -71,22 +69,21 @@ vec2 TAAJitter(vec2 coord, float w)
  */
 void main()
 {
-    vec3 vPosition = vPositionAndMeta.xyz;
-    uint meta = vPositionAndMeta.w;
-    vPosition += vec3(offsetData.xyz) / 256.0;
-    // model positions are signed
-    if ((offsetData.w & 1u) != 0u)
-    {
-        vPosition -= vec3(greaterThan(vPositionAndMeta.xyz, uvec3(32767u))) * 65536.0;
-    }
+    #ifdef DH_COMPILED_WITH_SHADERC
+    DhVertex vertex = dh_decodeVertex(gl_VertexIndex);
+    #else
+    DhVertex vertex = dh_decodeVertex(gl_VertexID);
+    #endif
+    vec3 vPosition = vertex.position;
+    uint meta = vertex.meta;
     
     vPos = vPosition; // This is so it can be passed to the fragment shader
     
     vBlockPos = vec3(vPosition.xyz);
-    vNormalIndex = materialNormalTile.y;
-    vTextureTileId = materialNormalTile.z | (materialNormalTile.w << 8u);
-    vModelUv = vec2(uvNormal.xy) / 255.0;
-    vUsesModelUv = offsetData.w & 1u;
+    vNormalIndex = vertex.normalIndex;
+    vTextureTileId = vertex.textureTileId;
+    vModelUv = vertex.modelUv;
+    vUsesModelUv = vertex.flags & DH_MODEL_UV_FLAG;
     
     ivec3 relOffset = uModelOffset - uCorseCameraPos; // ints needed for extreme (10 million +) distances
     vertexWorldPos = vPosition.xyz + (vec3(relOffset) - uFineCameraPos);
@@ -126,11 +123,11 @@ void main()
     
     if (!uIsWhiteWorld)
     {
-        vertexColor *= vColor;
+        vertexColor *= vertex.color;
     }
     
     // keeps flat models from z-fighting with the block behind them
-    if ((offsetData.w & 2u) != 0u)
+    if ((vertex.flags & DH_FLAT_NEAR_SIDE_FLAG) != 0u)
     {
         vertexWorldPos *= 1.0 - FLAT_MODEL_PULL;
     }
@@ -138,7 +135,7 @@ void main()
     gl_Position = uCombinedMatrix * vec4(vertexWorldPos, 1.0);
     
     // -1 if TAA is diabled
-    if (uFrameMod8 > 0)
+    if (uFrameMod8 >= 0.0)
     {
 		// jittering the model around is necessary to smooth out TAA properly
         gl_Position.xy = TAAJitter(gl_Position.xy, gl_Position.w);

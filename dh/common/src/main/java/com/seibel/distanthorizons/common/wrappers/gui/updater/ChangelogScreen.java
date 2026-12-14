@@ -217,8 +217,10 @@ public class ChangelogScreen extends DhScreen
 	public void render(PoseStack matrices, int mouseX, int mouseY, float delta)
     #elif MC_VER <= MC_1_21_11
 	public void render(GuiGraphics matrices, int mouseX, int mouseY, float delta)
-    #else
+    #elif MC_VER <= MC_26_3_0
 	public void extractRenderState(GuiGraphicsExtractor matrices, int mouseX, int mouseY, float delta)
+	#else
+	public void extractRenderState(GuiGraphicsExtractor matrices)
     #endif
 	{
 		#if MC_VER <= MC_1_12_2
@@ -247,7 +249,11 @@ public class ChangelogScreen extends DhScreen
 		
 		// Set the scroll position to the mouse height relative to the screen
 		// This is a bit of a hack as we cannot scroll on this area
+		#if MC_VER <= MC_26_3_0
 		double scrollAmount = ((double) mouseY) / ((double) this.height) * 1.1 * maxScroll;
+		#else
+		double scrollAmount = ((double) matrices.mouseY()) / ((double) this.height) * 1.1 * maxScroll;
+		#endif
 		
 		#if MC_VER <= MC_1_12_2
 		this.changelogArea.amountScrolled = (float)scrollAmount;
@@ -268,9 +274,12 @@ public class ChangelogScreen extends DhScreen
 		#elif MC_VER <= MC_1_21_11
 		super.render(matrices, mouseX, mouseY, delta); // Render the buttons
 		this.changelogArea.render(matrices, mouseX, mouseY, delta); // Render the changelog
-		#else
+		#elif MC_VER <= MC_26_3_0
 		super.extractRenderState(matrices, mouseX, mouseY, delta); // Render the buttons
 		this.changelogArea.extractRenderState(matrices, mouseX, mouseY, delta); // Render the changelog
+		#else
+		super.extractRenderState(matrices); // Render the buttons
+		this.changelogArea.extractRenderState(matrices); // Render the changelog
 	    #endif
 		
 		// Render title
@@ -435,10 +444,13 @@ public class ChangelogScreen extends DhScreen
 		#elif MC_VER <= MC_1_21_11
 		public void renderContent(GuiGraphics matrices, int y, int x, boolean hovered, float tickDelta)
 		{ matrices.drawString(textRenderer, this.text, 12, y + 5, 0xFFFFFF); }
-		#else
+		#elif MC_VER <= MC_26_3_0
 		public void extractContent(GuiGraphicsExtractor matrices, int y, int x, boolean hovered, float tickDelta)
 		{ matrices.text(textRenderer, this.text, 12, y + 5, 0xFFFFFF); }
-        #endif
+        #else
+		public void extractContent(GuiGraphicsExtractor graphics, boolean hovered)
+		{ graphics.text(textRenderer, this.text, 12, getY() + 5, 0xFFFFFF);}
+		#endif
 		
 		#if MC_VER > MC_1_12_2
 		@Override

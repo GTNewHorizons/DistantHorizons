@@ -48,7 +48,16 @@ public class DebugWireframeHandler implements IBindable
 	//=============//
 	//region
 	
-	protected DebugWireframeHandler() { }
+	protected DebugWireframeHandler() { this.addStaticReferences(); }
+	
+	/** 
+	 * Handles any singletons that should be rendered. <Br>
+	 * This separate logic is so we can still clear all the other bound renderables when the world closes. 
+	 */
+	public void addStaticReferences()
+	{
+		this.addRenderer(LodRenderer.INSTANCE, Config.Client.Advanced.Debugging.DebugWireframe.enableRendering);
+	}
 	
 	//endregion
 	
@@ -105,7 +114,7 @@ public class DebugWireframeHandler implements IBindable
 	// registration //
 	//==============//
 	//region
-
+	
 	public void makeParticle(BoxParticle particle)
 	{
 		if (Config.Client.Advanced.Debugging.DebugWireframe.enableRendering.get())

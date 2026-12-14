@@ -40,6 +40,20 @@ public class DhRenderState
 	 */
 	public boolean vanillaFogEnabled = false;
 	
+	/**
+	 * Mirrors vanilla's F3+U frustum capture. <br>
+	 * While true LODs are culled with the frustum captured by the first
+	 * main camera render pass after {@link #captureCullingFrustum()}.
+	 */
+	public boolean cullingFrustumCaptured = false;
+	/**
+	 * Identifies the latest F3+U press. <br>
+	 * Each level's renderer compares this against the count it last captured at,
+	 * so pressing F3+U again while captured triggers a recapture
+	 * and levels that haven't captured since the latest press don't use an old frustum.
+	 */
+	public int cullingFrustumCaptureCount = 0;
+	
 	
 	
 	//========//
@@ -96,6 +110,15 @@ public class DhRenderState
 	
 	/** Called when the world is closed so the last rendered level can be garbage collected. */
 	public void clearLevelReferences() { this.clientLevelWrapper = null; }
+	
+	/** F3+U, also (re)captures the frustum if one is already captured */
+	public void captureCullingFrustum()
+	{
+		this.cullingFrustumCaptured = true;
+		this.cullingFrustumCaptureCount++;
+	}
+	/** Shift+F3+U */
+	public void releaseCullingFrustum() { this.cullingFrustumCaptured = false; }
 	
 	//endregion
 	

@@ -962,8 +962,10 @@ class DhConfigScreen extends DhScreen
 	public void render(PoseStack matrices, int mouseX, int mouseY, float delta)
 	#elif MC_VER <= MC_1_21_11
 	public void render(GuiGraphics matrices, int mouseX, int mouseY, float delta)
-	#else
+	#elif MC_VER <= MC_26_3_0
 	public void extractRenderState(GuiGraphicsExtractor matrices, int mouseX, int mouseY, float delta)
+	#else
+	public void extractRenderState(GuiGraphicsExtractor matrices)
 	#endif
 	{
 		#if MC_VER <= MC_1_12_2
@@ -972,8 +974,10 @@ class DhConfigScreen extends DhScreen
 		this.renderBackground(matrices);
 		#elif MC_VER <= MC_1_21_11
 		super.render(matrices, mouseX, mouseY, delta);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		super.extractRenderState(matrices, mouseX, mouseY, delta);
+		#else
+		super.extractRenderState(matrices);
 		#endif
 		
 		// Render buttons
@@ -981,8 +985,10 @@ class DhConfigScreen extends DhScreen
 		this.configListWidget.drawScreen(mouseX, mouseY, delta);
 		#elif MC_VER <= MC_1_21_11
 		this.configListWidget.render(matrices, mouseX, mouseY, delta);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		this.configListWidget.extractRenderState(matrices, mouseX, mouseY, delta);
+		#else
+		this.configListWidget.extractRenderState(matrices);
 		#endif
 		
 		
@@ -1035,8 +1041,11 @@ class DhConfigScreen extends DhScreen
 		
 		#if MC_VER <= MC_1_12_2
 		this.renderTooltip(mouseX, mouseY, delta);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		this.renderTooltip(matrices, mouseX, mouseY, delta);
+		#else
+		// MC 26.4 moved the mouse position into the extractor and removed the delta parameter (which the tooltip doesn't use)
+		this.renderTooltip(matrices, matrices.mouseX(), matrices.mouseY(), 0.0f);
 		#endif
 	}
 	

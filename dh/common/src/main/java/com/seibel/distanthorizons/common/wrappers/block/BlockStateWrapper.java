@@ -48,11 +48,15 @@ import com.seibel.distanthorizons.common.backports.FakeBlockState;
 import net.minecraft.block.*;
 import net.minecraft.init.Blocks;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.math.BlockPos;
+import com.seibel.distanthorizons.core.wrapperInterfaces.block.ILodBlockLookup;
 import net.minecraft.block.properties.IProperty;
+import net.minecraftforge.common.property.IExtendedBlockState;
+import net.minecraftforge.common.property.IUnlistedProperty;
 import net.minecraftforge.fluids.IFluidBlock;
 import net.minecraftforge.fluids.BlockFluidBase;
 import net.minecraftforge.fluids.BlockFluidFinite;
-#else
+#elif MC_VER <= MC_26_3_0
 import net.minecraft.tags.BlockTags;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.BeaconBeamBlock;
@@ -62,6 +66,19 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+#else
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.BeaconBeamBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 #endif
@@ -74,6 +91,7 @@ import java.util.stream.Stream;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 #if MC_VER == MC_1_16_5 || MC_VER == MC_1_17_1
@@ -113,6 +131,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	public static final String RESOURCE_LOCATION_SEPARATOR = ":";
 	/** example "minecraft:water_STATE_{level:0}" */
 	public static final String STATE_STRING_SEPARATOR = "_STATE_";
+	public static final String EXTRA_STATE_STRING_SEPARATOR = "_EXTRA_";
 	
 	
 	// must be defined before AIR, otherwise a null pointer will be thrown
@@ -122,6 +141,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	public static final ConcurrentHashMap<Integer, BlockStateWrapper> WRAPPER_BY_BLOCK_ID_AND_META = new ConcurrentHashMap<>();
 	#elif MC_VER <= MC_1_12_2
 	public static final ConcurrentHashMap<IBlockState, BlockStateWrapper> WRAPPER_BY_BLOCK_STATE = new ConcurrentHashMap<>();
+	public static final ConcurrentHashMap<String, BlockStateWrapper> WRAPPER_BY_EXTENDED_SERIAL = new ConcurrentHashMap<>();
 	#else
     public static final ConcurrentHashMap<BlockState, BlockStateWrapper> WRAPPER_BY_BLOCK_STATE = new ConcurrentHashMap<>();
 	#endif
@@ -139,7 +159,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	
 	
 	// static blocks //
-	//region
+	//region static blocks
 	
 	public static final String AIR_STRING = "AIR";
 	public static final BlockStateWrapper AIR = new BlockStateWrapper(null, null, null);
@@ -198,6 +218,13 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	private final boolean alwaysRasterizeTexture;
 	private final boolean isSolid;
 	private final boolean isFullBlock;
+	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+	/** how {@link #resolveRenderState} handles this state, null until it's first needed */
+	@Nullable
+	private volatile ERenderResolve renderResolve = null;
+	@Nullable
+	private final DhApiBlockStateWrapperCreatedEvent.EventParam overrideEventParam;
+	#endif
 	/** indexed by {@link EDhDirection#faceIndex} */
 	private final boolean[] isFaceFullByFaceIndex = new boolean[6];
 	private final float maxHorizontalModelOffset;
@@ -215,7 +242,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//==============//
 	// constructors //
 	//==============//
-	//region
+	//region constructors
 	
 	
 	#if MC_VER <= MC_1_7_10
@@ -413,9 +440,16 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			this.wrappedMcObject = null;
 		}
 		#endif
-		this.serialString = serialize(blockState, levelWrapper);
+		String baseSerial = serialize(blockState, levelWrapper);
+		#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+		this.overrideEventParam = overrideEventParam;
+		String extendedValues = (blockState instanceof IExtendedBlockState) ? serializeExtendedValues((IExtendedBlockState) blockState) : null;
+		this.serialString = (extendedValues != null) ? baseSerial + EXTRA_STATE_STRING_SEPARATOR + extendedValues : baseSerial;
+		#else
+		this.serialString = baseSerial;
+		#endif
 		this.hashCode = Objects.hash(this.serialString);
-		String lowerCaseSerial = this.serialString.toLowerCase();
+		String lowerCaseSerial = baseSerial.toLowerCase();
 		
 		
 		
@@ -573,8 +607,10 @@ public class BlockStateWrapper implements IBlockStateWrapper
 				{
 					#if MC_VER <= MC_1_19_4
 					colorInt = ((BeaconBeamBlock) block).getColor().getMaterialColor().col;
-					#else
+					#elif MC_VER <= MC_26_3_0
 					colorInt = ((BeaconBeamBlock) block).getColor().getMapColor().col;
+					#else
+					colorInt = ((BeaconBeamBlock) block).getColor();
 					#endif
 					
 					beaconTintColor = ColorUtil.toColorObjRGB(colorInt);
@@ -758,9 +794,28 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		
 		// model offset //
 		{
-			#if MC_VER <= MC_1_12_2
+			#if MC_VER <= MC_1_7_10
 			this.maxHorizontalModelOffset = 0;
 			this.maxVerticalModelOffset = 0;
+			#elif MC_VER <= MC_1_12_2
+			float maxHorizontalOffset = 0;
+			float maxVerticalOffset = 0;
+			// Uses the hardcoded maximum values that net.minecraft.block.Block.getOffset uses in 1.12.2.
+			// This prevents calling getOffset(), which requires an IBlockAccess, but can lead to an incorrect (too small) offset if modded blocks override the method
+			if (this.blockState != null)
+			{
+				Block.EnumOffsetType offsetType = this.blockState.getBlock().getOffsetType();
+				if (offsetType != Block.EnumOffsetType.NONE)
+				{
+					maxHorizontalOffset = 0.25f;
+					if (offsetType == Block.EnumOffsetType.XYZ)
+					{
+						maxVerticalOffset = 0.2f;
+					}
+				}
+			}
+			this.maxHorizontalModelOffset = maxHorizontalOffset;
+			this.maxVerticalModelOffset = maxVerticalOffset;
 			#else
 			Vec3 largestOffset = Vec3.ZERO;
 			if (this.blockState != null)
@@ -891,15 +946,19 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		isWoodSoundingBlock = blockState.getBlock().stepSound == Block.soundTypeWood;
 		#elif MC_VER <= MC_1_12_2
 		isWoodSoundingBlock = blockState.getBlock().getSoundType() == SoundType.WOOD;
-		#else 
+		#elif MC_VER <= MC_26_3_0
 		isWoodSoundingBlock = blockState.getSoundType() == SoundType.WOOD;
+		#else
+		isWoodSoundingBlock = hasBlockSoundSet(blockState, BlockSoundSets.WOOD);
 		#endif
 		
 		boolean isCherryWood;
 		#if MC_VER <= MC_1_19_2
 		isCherryWood = false;
-		#else
+		#elif MC_VER <= MC_26_3_0
 		isCherryWood = blockState.getSoundType() == SoundType.CHERRY_WOOD;
+		#else
+		isCherryWood = hasBlockSoundSet(blockState, BlockSoundSets.CHERRY_WOOD);
 		#endif
 		
 		if (isWoodSoundingBlock
@@ -924,8 +983,10 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		isMetalSoundingBlock = blockState.getBlock().stepSound == Block.soundTypeMetal;
 		#elif MC_VER <= MC_1_12_2
 		isMetalSoundingBlock = blockState.getBlock().getSoundType() == SoundType.METAL;
-		#else
+		#elif MC_VER <= MC_26_3_0
 		isMetalSoundingBlock = blockState.getSoundType() == SoundType.METAL;
+		#else
+		isMetalSoundingBlock = hasBlockSoundSet(blockState, BlockSoundSets.METAL);
 		#endif
 		
 		boolean isCopperSounding;
@@ -933,11 +994,16 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		isCopperSounding = false;
 		#elif MC_VER <= MC_1_20_2
 		isCopperSounding = blockState.getSoundType() == SoundType.COPPER;
-		#else
+		#elif MC_VER <= MC_26_3_0
 		isCopperSounding
 		    = blockState.getSoundType() == SoundType.COPPER
 				|| blockState.getSoundType() == SoundType.COPPER_BULB
 				|| blockState.getSoundType() == SoundType.COPPER_GRATE;
+		#else
+		isCopperSounding
+		    = hasBlockSoundSet(blockState, BlockSoundSets.COPPER)
+				|| hasBlockSoundSet(blockState, BlockSoundSets.COPPER_BULB)
+				|| hasBlockSoundSet(blockState, BlockSoundSets.COPPER_GRATE);
 		#endif
 		
 		if (isMetalSoundingBlock
@@ -964,6 +1030,8 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		
 		if (isGrassBlock
 			|| lowercaseSerialString.contains("grass_slab")
+			|| lowercaseSerialString.contains("podzol")
+			|| lowercaseSerialString.contains("mycelium")
 			)
 		{
 			return EDhApiBlockMaterial.GRASS;
@@ -982,8 +1050,6 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			lowercaseSerialString.contains("dirt")
 			|| lowercaseSerialString.contains("gravel")
 			|| lowercaseSerialString.contains("mud")
-			|| lowercaseSerialString.contains("podzol")
-			|| lowercaseSerialString.contains("mycelium")
 			)
 		{
 			return EDhApiBlockMaterial.DIRT;
@@ -998,15 +1064,27 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		//===========//
 		//region
 		
-		#if MC_VER >= MC_1_17_1
+		#if MC_VER <= MC_1_16_5
+		#elif MC_VER <= MC_26_3_0
 		if (blockState.getSoundType() == SoundType.DEEPSLATE
 			|| blockState.getSoundType() == SoundType.DEEPSLATE_BRICKS
 			|| blockState.getSoundType() == SoundType.DEEPSLATE_TILES
 			|| blockState.getSoundType() == SoundType.POLISHED_DEEPSLATE
-			|| lowercaseSerialString.contains("deepslate") )
+			|| lowercaseSerialString.contains("deepslate") 
+			)
 		{
 			return EDhApiBlockMaterial.DEEPSLATE;
-		} 
+		}
+		#else
+		if (hasBlockSoundSet(blockState, BlockSoundSets.DEEPSLATE)
+			|| hasBlockSoundSet(blockState, BlockSoundSets.DEEPSLATE_BRICKS)
+			|| hasBlockSoundSet(blockState, BlockSoundSets.DEEPSLATE_TILES)
+			|| hasBlockSoundSet(blockState, BlockSoundSets.POLISHED_DEEPSLATE)
+			|| lowercaseSerialString.contains("deepslate") 
+			)
+		{
+			return EDhApiBlockMaterial.DEEPSLATE;
+		}
 		#endif
 		
 		//endregion
@@ -1028,7 +1106,9 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		isNetherRack = blockState.is(BlockTags.BASE_STONE_NETHER);
 		#endif
 		
-		if (isNetherRack)
+		if (isNetherRack
+			|| lowercaseSerialString.contains("nylium")
+			)
 		{
 			return EDhApiBlockMaterial.NETHER_STONE;
 		}
@@ -1074,6 +1154,20 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		
 		return EDhApiBlockMaterial.UNKNOWN;
 	}
+	#if MC_VER <= MC_26_3_0
+	#else
+	private static boolean hasBlockSoundSet(@NotNull BlockState blockState, ResourceKey<BlockSoundSet> desiredState)
+	{
+		Optional<ResourceKey<BlockSoundSet>> sounds = blockState.getSounds();
+		if (sounds.isEmpty())
+		{
+			return false;
+		}
+		
+		return sounds.get().equals(desiredState);
+	}
+	#endif
+	
 	
 	#if MC_VER <= MC_1_12_2
 	private static int calculateOpacity(@Nullable IBlockState blockState, boolean isAir, boolean isLiquid)
@@ -1251,7 +1345,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//====================//
 	// LodBuilder methods //
 	//====================//
-	//region
+	//region LodBuilder methods
 	
 	/**
 	 * Each of the following methods require
@@ -1327,7 +1421,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//======================//
 	// static block getters //
 	//======================//
-	//region
+	//region static block getters
 	
 	public static BlockStateWrapper getWaterBlockStateWrapper(ILevelWrapper levelWrapper)
 	{
@@ -1404,7 +1498,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//=====================//
 	// lod builder helpers //
 	//=====================//
-	//region
+	//region lod builder helpers
 	
 	private static ObjectOpenHashSet<IBlockStateWrapper> getAllBlockWrappers(ConfigEntry<String> config, ObjectOpenHashSet<String> baseResourceLocations, ILevelWrapper levelWrapper)
 	{
@@ -1510,7 +1604,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//=================//
 	// wrapper methods //
 	//=================//
-	//region
+	//region wrapper methods
 	
 	@Override
 	public int getOpacity() { return this.opacity; }
@@ -1685,11 +1779,158 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//endregion
 	
 	
+	//========================//
+	//      MC 1.7/1.12       //
+	// render state resolving //
+	//========================//
+	//region MC 1.7/1.12 render state resolving
+	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+	
+	@Override
+	public boolean needsRenderResolve() { return this.getRenderResolve() == ERenderResolve.NEEDS_NEIGHBORS; }
+	
+	/** getActualState and getExtendedState again, with the neighbors from the LOD data instead of the chunk the state was stored from */
+	@Override
+	public IBlockStateWrapper resolveRenderState(ILodBlockLookup lookup, int blockX, int blockY, int blockZ)
+	{
+		if (this.getRenderResolve() != ERenderResolve.NEEDS_NEIGHBORS)
+		{
+			return this;
+		}
+		
+		BlockPos pos = new BlockPos(blockX, blockY, blockZ);
+		LodBlockAccess blockAccess = new LodBlockAccess(lookup, this.blockState, pos);
+		IBlockState renderState;
+		IBlockState extendedState;
+		try
+		{
+			renderState = this.blockState.getActualState(blockAccess, pos);
+			extendedState = renderState.getBlock().getExtendedState(renderState, blockAccess, pos);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warn("getActualState failed for ["+this.serialString+"] with LOD data, its stored state is used instead. Error: ["+e.getMessage()+"].", e);
+			this.renderResolve = ERenderResolve.NEEDS_TE;
+			return this;
+		}
+		
+		// the probe didn't see it, IE a tile entity that's only read for some neighbors
+		if (blockAccess.readTileEntity)
+		{
+			this.renderResolve = ERenderResolve.NEEDS_TE;
+			return this;
+		}
+		
+		// only this position is missing neighbors, IE diagonally across a section corner
+		if (blockAccess.readMissing)
+		{
+			return this;
+		}
+		
+		return fromRenderState(renderState, extendedState, lookup.getLevelWrapper());
+	}
+	
+	private static BlockStateWrapper fromRenderState(IBlockState renderState, IBlockState extendedState, ILevelWrapper levelWrapper)
+	{
+		BlockStateWrapper baseWrapper = fromBlockState(renderState, levelWrapper);
+		String extendedValues = (extendedState instanceof IExtendedBlockState) ? serializeExtendedValues((IExtendedBlockState) extendedState) : null;
+		if (extendedValues == null)
+		{
+			return baseWrapper;
+		}
+		
+		String serial = baseWrapper.serialString + EXTRA_STATE_STRING_SEPARATOR + extendedValues;
+		BlockStateWrapper existingWrapper = WRAPPER_BY_EXTENDED_SERIAL.get(serial);
+		if (existingWrapper != null)
+		{
+			return existingWrapper;
+		}
+		
+		BlockStateWrapper newWrapper = new BlockStateWrapper(extendedState, levelWrapper, baseWrapper.overrideEventParam);
+		existingWrapper = WRAPPER_BY_EXTENDED_SERIAL.putIfAbsent(serial, newWrapper);
+		return (existingWrapper != null) ? existingWrapper : newWrapper;
+	}
+	
+	@Nullable
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	private static String serializeExtendedValues(IExtendedBlockState extendedState)
+	{
+		StringBuilder builder = new StringBuilder("{");
+		for (Map.Entry<IUnlistedProperty<?>, Optional<?>> entry : extendedState.getUnlistedProperties().entrySet())
+		{
+			if (!entry.getValue().isPresent())
+			{
+				continue;
+			}
+			
+			if (builder.length() > 1)
+			{
+				builder.append(",");
+			}
+			IUnlistedProperty property = entry.getKey();
+			builder.append(property.getName()).append(":").append(property.valueToString(entry.getValue().get()));
+		}
+		return (builder.length() > 1) ? builder.append("}").toString() : null;
+	}
+	
+	private ERenderResolve getRenderResolve()
+	{
+		ERenderResolve renderResolve = this.renderResolve;
+		if (renderResolve == null)
+		{
+			renderResolve = this.probeRenderResolve();
+			this.renderResolve = renderResolve;
+		}
+		return renderResolve;
+	}
+	/** 
+	 * Calls getActualState and getExtendedState once with only air around the block to see what they read. <br>
+	 * Whether vanilla blocks read their neighbors only depends on their own state, never on what a read returned.
+	 */
+	private ERenderResolve probeRenderResolve()
+	{
+		if (this.blockState == null)
+		{
+			return ERenderResolve.NONE;
+		}
+		
+		LodBlockAccess probe = new LodBlockAccess(null, this.blockState, BlockPos.ORIGIN);
+		try
+		{
+			IBlockState actualState = this.blockState.getActualState(probe, BlockPos.ORIGIN);
+			actualState.getBlock().getExtendedState(actualState, probe, BlockPos.ORIGIN);
+		}
+		catch (Exception e)
+		{
+			return ERenderResolve.NEEDS_TE;
+		}
+		
+		if (probe.readTileEntity)
+		{
+			return ERenderResolve.NEEDS_TE;
+		}
+		return probe.readNeighbor ? ERenderResolve.NEEDS_NEIGHBORS : ERenderResolve.NONE;
+	}
+	
+	private enum ERenderResolve
+	{
+		/** The block is independent */
+		NONE,
+		/** The block needs neighboring blocks, supplied by the LOD data */
+		NEEDS_NEIGHBORS,
+		/** The block needs more than the LOD data has (like tile entities) */
+		NEEDS_TE,
+	}
+	
+	#endif
+	//endregion MC 1.7/1.12 render state resolving
+	
+	
 	
 	//=======================//
 	// serialization methods //
 	//=======================//
-	//region
+	//region serialization methods
 	
 	#if MC_VER <= MC_1_12_2
 	private static String serialize(IBlockState blockState, ILevelWrapper levelWrapper)
@@ -2051,14 +2292,14 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	}
 	#endif
 	
-	//endregion
+	//endregion serialization methods
 	
 	
 	
 	//================//
 	// base overrides //
 	//================//
-	//region
+	//region base overrides
 	
 	@Override
 	public boolean equals(Object obj)
@@ -2084,7 +2325,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	@Override
 	public String toString() { return this.getSerialString(); }
 	
-	//endregion
+	//endregion base overrides
 	
 	
 	

@@ -319,15 +319,17 @@ public class LodRenderSection implements IDebugRenderable, AutoCloseable
 			pos = DhSectionPos.getAdjacentPos(pos, direction);
 		}
 		final long finalPos = pos;
+		// neighbors only need their edge facing this section
+		EDhDirection adjDirection = (direction == null) ? null : direction.opposite();
 		
 		
 		try (FullDataSourceV2 fullDataSource =
 			// no direction means get the center LOD		
 			(direction == null)
 				? this.fullDataSourceProvider.get(finalPos)
-				: this.fullDataSourceProvider.getAdjForDirection(finalPos, direction.opposite()))
+				: this.fullDataSourceProvider.getAdjForDirection(finalPos, adjDirection))
 		{
-			ColumnRenderSource columnRenderSource = FullDataToRenderDataTransformer.transformFullDataToRenderSource(fullDataSource, this.clientLevelWrapper, renderDefinition);
+			ColumnRenderSource columnRenderSource = FullDataToRenderDataTransformer.transformFullDataToRenderSource(fullDataSource, this.clientLevelWrapper, renderDefinition, adjDirection);
 			return columnRenderSource;
 		}
 		catch (Exception e)

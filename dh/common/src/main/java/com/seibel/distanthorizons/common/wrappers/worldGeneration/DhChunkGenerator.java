@@ -558,11 +558,17 @@ public final class DhChunkGenerator implements IChunkGenerator
 					
 					try
 					{
+						WorldGenStructFeatManager.setThreadLocalOverride(genEvent.threadedParam.structFeatManager);
+						
 						this.generateDirect(genEvent, chunkWrapperList, region);
 					}
 					catch (InterruptedException e)
 					{
 						throw new CompletionException(e);
+					}
+					finally
+					{
+						WorldGenStructFeatManager.clearThreadOverride();
 					}
 				}
 			}

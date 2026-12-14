@@ -236,8 +236,10 @@ public class UpdateModScreen extends DhScreen
 	public void render(PoseStack matrices, int mouseX, int mouseY, float delta)
     #elif MC_VER <= MC_1_21_11
 	public void render(GuiGraphics matrices, int mouseX, int mouseY, float delta)
-    #else
+    #elif MC_VER <= MC_26_3_0
 	public void extractRenderState(GuiGraphicsExtractor matrices, int mouseX, int mouseY, float delta)
+    #else
+	public void extractRenderState(GuiGraphicsExtractor matrices)
     #endif
 	{
 		#if MC_VER <= MC_1_12_2
@@ -254,8 +256,10 @@ public class UpdateModScreen extends DhScreen
 		super.drawScreen(mouseX, mouseY, delta); // Render the buttons
 		#elif MC_VER <= MC_1_21_11
 		super.render(matrices, mouseX, mouseY, delta); // Render the buttons
-		#else
+		#elif MC_VER <= MC_26_3_0
 		super.extractRenderState(matrices, mouseX, mouseY, delta);
+		#else
+		super.extractRenderState(matrices);
 		#endif
 		 
 		// Render the text's

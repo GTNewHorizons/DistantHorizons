@@ -21,6 +21,7 @@ package com.seibel.distanthorizons.core.render;
 
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.config.*;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiBlazeTextureWrapper;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiRenderProxy;
 import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
@@ -31,6 +32,7 @@ import com.seibel.distanthorizons.core.api.internal.ClientApi;
 import com.seibel.distanthorizons.core.api.internal.SharedApi;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.jar.JarUtils;
 import com.seibel.distanthorizons.core.level.IDhClientLevel;
 import com.seibel.distanthorizons.core.level.IDhLevel;
 import com.seibel.distanthorizons.core.util.RenderUtil;
@@ -324,6 +326,25 @@ public class DhApiRenderProxy implements IDhApiRenderProxy
 	@Override
 	public float getNearClipPlaneDistanceInBlocks(float partialTicks) { return RenderUtil.getNearClipPlaneInBlocks(); }
 	
+	private static final String TERRAIN_DECODE_SHADER_PATH = "assets/distanthorizons/shaders/include/terrain_decode.glsl";
+	/** read once since the file never changes */
+	private static String terrainDecodeShaderSource = null;
+	@Override
+	public String getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat vertexFormat)
+	{
+		// per-vertex formats don't need decoding
+		if (vertexFormat != EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META)
+		{
+			return null;
+		}
+
+		if (terrainDecodeShaderSource == null)
+		{
+			terrainDecodeShaderSource = JarUtils.convertInputStreamToString(JarUtils.accessFile(TERRAIN_DECODE_SHADER_PATH));
+		}
+		return terrainDecodeShaderSource;
+	}
+
 	//endregion
 	
 	

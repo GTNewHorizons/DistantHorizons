@@ -26,9 +26,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+import com.seibel.distanthorizons.core.render.DhApiRenderProxy;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -46,6 +48,8 @@ public class GlShader
 			.chatLevelConfig(Config.Common.Logging.logRendererGLEventToChat)
 			.build();
 	
+	private static final String TERRAIN_DECODE_INCLUDE_LINE = "#include <distanthorizons:terrain_decode.glsl>";
+
 	
 	/** OpenGL shader ID */
 	public final int id;
@@ -133,7 +137,15 @@ public class GlShader
 			String line;
 			while ((line = reader.readLine()) != null)
 			{
-				stringBuilder.append(line).append("\n");
+				// GL doesn't use includes, manually insert the code ourselves
+				if (line.equals(TERRAIN_DECODE_INCLUDE_LINE))
+				{
+					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META));
+				}
+				else
+				{
+					stringBuilder.append(line).append("\n");
+				}
 			}
 		}
 		catch (IOException e)

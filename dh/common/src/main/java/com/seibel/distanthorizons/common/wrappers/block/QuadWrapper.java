@@ -15,6 +15,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.BlockModelShapes;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.color.BlockColors;
+import net.minecraftforge.common.property.IExtendedBlockState;
 import net.minecraft.util.math.BlockPos;
 #else
 import net.minecraft.core.Direction;
@@ -119,7 +120,10 @@ public class QuadWrapper
 			#if MC_VER <= MC_1_12_2
 			try {
 				BlockModelShapes modelShapes = MC.getBlockRendererDispatcher().getBlockModelShapes();
-				IBakedModel model = modelShapes.getModelForState(blockState);
+				blockState = withExtendedValues(blockState);
+				// models are stored by the state without extended values
+				IBlockState cleanState = (blockState instanceof IExtendedBlockState) ? ((IExtendedBlockState) blockState).getClean() : blockState;
+				IBakedModel model = modelShapes.getModelForState(cleanState);
 				// tile entity blocks only have the missing model
 				if (model == modelShapes.getModelManager().getMissingModel())
 				{
@@ -192,6 +196,33 @@ public class QuadWrapper
 			GETTER_LOCK.unlock();
 		}
 	}
+	
+	#if MC_VER <= MC_1_12_2
+	/**
+	 * Stored states have no extended values and some models draw nothing without them (IE Dynamic Trees' rooty soil needs the soil it mimics),
+	 * so they get the values they'd have with only air around them. <br>
+	 * Render states from {@link BlockStateWrapper#resolveRenderState} already have theirs.
+	 */
+	private static IBlockState withExtendedValues(IBlockState blockState)
+	{
+		if (!(blockState instanceof IExtendedBlockState)
+			|| ((IExtendedBlockState) blockState).getClean() != blockState)
+		{
+			// not extended, or a render state that already has its values
+			return blockState;
+		}
+		
+		try
+		{
+			return blockState.getBlock().getExtendedState(blockState, new LodBlockAccess(null, blockState, BlockPos.ORIGIN), BlockPos.ORIGIN);
+		}
+		catch (Exception e)
+		{
+			// the model just won't get the extended values
+			return blockState;
+		}
+	}
+	#endif
 	
 	
 }

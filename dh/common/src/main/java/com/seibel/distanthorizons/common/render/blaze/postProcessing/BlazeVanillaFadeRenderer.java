@@ -26,16 +26,22 @@ public class BlazeVanillaFadeRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 #else
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;

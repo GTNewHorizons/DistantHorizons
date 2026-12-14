@@ -42,7 +42,8 @@ dependencies {
     addMod("maven.modrinth:lithium:${rootProject.lithium_version}", rootProject.enable_lithium)
     
     // Iris
-    if (rootProject.mcVer != "26.3.0") // TODO remove once Iris has a stable release
+    if (rootProject.mcVer != "26.3.0"
+        && rootProject.mcVer != "26.4.0") // TODO remove once Iris has a stable release
     {
         addMod("maven.modrinth:iris:${rootProject.iris_version}", rootProject.enable_iris)
     }

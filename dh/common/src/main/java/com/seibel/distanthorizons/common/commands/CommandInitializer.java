@@ -17,6 +17,7 @@ import static com.seibel.distanthorizons.core.network.messages.MessageRegistry.D
 
 #if MC_VER <= MC_1_21_10
 #else
+import net.minecraft.commands.Commands;
 import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 #endif
@@ -160,6 +161,7 @@ public class CommandInitializer
 		}
 		
 		LiteralArgumentBuilder<CommandSourceStack> builder = literal("dh")
+			#if MC_VER <= MC_26_3_0
 				.requires((source) ->
 				{
 					#if MC_VER <= MC_1_21_10
@@ -168,6 +170,11 @@ public class CommandInitializer
 					return COMMAND_PERMISSION_CHECK.check(source.permissions());
 					#endif
 				});
+			#else
+				// a vanilla PermissionProviderCheck must be used here;
+				// MC 26.4+ (and Fabric's command API) reject arbitrary lambda predicates
+				.requires(Commands.hasPermission(COMMAND_PERMISSION_CHECK));
+			#endif
 		
 		builder.then(new ConfigCommand().buildCommand());
 		builder.then(new HelpCommand().buildCommand());

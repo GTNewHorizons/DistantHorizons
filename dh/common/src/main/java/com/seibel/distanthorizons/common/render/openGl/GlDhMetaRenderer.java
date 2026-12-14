@@ -426,6 +426,9 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 	@Override
 	public void runRenderPassCleanup(DhApiRenderParam renderParams)
 	{
+		// before the depth clear below
+		GlDhCrosshairDepthReader.INSTANCE.tryRead(this.activeFramebufferId, this.textureWidth, this.textureHeight, renderParams);
+		
 		boolean runningDeferredPass = (renderParams.renderPass == EDhApiRenderPass.TRANSPARENT);
 		if (!runningDeferredPass)
 		{

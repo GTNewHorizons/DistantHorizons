@@ -23,6 +23,7 @@ import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingEngine;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.config.IDhApiConfigValue;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiRenderDefinition;
 import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
@@ -290,6 +291,15 @@ public interface IDhApiRenderProxy
 	/** This may change based on FOV, player speed, and other factors. */
 	float getNearClipPlaneDistanceInBlocks(float partialTicks);
 	
+	/**
+	 * Returns GLSL that turns the given format's buffer data
+	 * back into the values a vertex would hold. <br>
+	 * Returns null if the format doesn't need decoding.
+	 *
+	 * @since API 7.4.0
+	 */
+	String getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat vertexFormat);
+
 	//endregion
 	
 	

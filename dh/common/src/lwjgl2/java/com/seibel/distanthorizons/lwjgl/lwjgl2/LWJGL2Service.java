@@ -994,6 +994,12 @@ public class LWJGL2Service implements ILWJGLService
 	}
 	
 	@Override
+	public void glTexBuffer(int target, int internalFormat, int buffer)
+	{
+		GL31.glTexBuffer(target, internalFormat, buffer);
+	}
+
+	@Override
 	public int glGetTexLevelParameteri(int target, int level, int pname)
 	{
 		return GL11.glGetTexLevelParameteri(target, level, pname);
@@ -1088,6 +1094,12 @@ public class LWJGL2Service implements ILWJGLService
 	public int glGetFramebufferAttachmentParameteri(int target, int attachment, int pname)
 	{
 		return GL30.glGetFramebufferAttachmentParameteri(target, attachment, pname);
+	}
+	
+	@Override
+	public void glReadPixels(int x, int y, int width, int height, int format, int type, long pixels)
+	{
+		GL11.glReadPixels(x, y, width, height, format, type, pixels);
 	}
 	
 	// ===================== STATE OPERATIONS =====================

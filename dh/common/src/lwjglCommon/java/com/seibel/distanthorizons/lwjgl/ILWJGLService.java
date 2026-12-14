@@ -195,6 +195,7 @@ public interface ILWJGLService
 	void glDeleteTextures(int[] textures);
 	void glBindTexture(int target, int texture);
 	void glActiveTexture(int texture);
+	void glTexBuffer(int target, int internalFormat, int buffer);
 	int glGetTexLevelParameteri(int target, int level, int pname);
 	void glCopyTexSubImage2D(int target, int level, int xoffset, int yoffset, int x, int y, int width, int height);
 	void glPixelStorei(int pname, int param);
@@ -219,6 +220,7 @@ public interface ILWJGLService
 	void glFramebufferTexture2D(int target, int attachment, int textarget, int texture, int level);
 	void glFramebufferTexture(int target, int attachment, int texture, int level);
 	int glGetFramebufferAttachmentParameteri(int target, int attachment, int pname);
+	void glReadPixels(int x, int y, int width, int height, int format, int type, long pixels);
 	
 	//endregion
 	

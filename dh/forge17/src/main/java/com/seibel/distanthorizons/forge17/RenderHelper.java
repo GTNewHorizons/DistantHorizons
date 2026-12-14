@@ -21,7 +21,11 @@ import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
 public class RenderHelper 
 {
-	private static final IAngelicaAccessor ANGELICA_ACCESSOR = ModAccessorInjector.INSTANCE.get(IAngelicaAccessor.class);
+	/** Delayed accessing is necessary since this class can be loaded (via {@code MixinTesselator}) before the mod accessors are bound. */
+	private static class DelayedAccessors
+	{
+		private static final IAngelicaAccessor ANGELICA = ModAccessorInjector.INSTANCE.get(IAngelicaAccessor.class);
+	}
 	
 	private static DhMat4f modelViewMatrix;
 	private static DhMat4f projectionMatrix;
@@ -67,7 +71,7 @@ public class RenderHelper
 		
 		// set GL state for DH rendering
 	    // TODO could we use DH's GLState object? or would that be overkill?
-	    if (ANGELICA_ACCESSOR == null) 
+	    if (DelayedAccessors.ANGELICA == null)
 		{
 			LWJGL.glDisable(GL32.GL_ALPHA_TEST);
         }
@@ -83,7 +87,7 @@ public class RenderHelper
 		
 		// restore the GL State
 	    LWJGL.glDepthFunc(GL32.GL_LEQUAL);
-        if (ANGELICA_ACCESSOR == null) 
+        if (DelayedAccessors.ANGELICA == null)
 		{
 			LWJGL.glEnable(GL32.GL_ALPHA_TEST);
         }
@@ -98,8 +102,8 @@ public class RenderHelper
 	
     public static void renderFade(boolean translucent) 
     {
-        if (ANGELICA_ACCESSOR != null
-            && !ANGELICA_ACCESSOR.canDoFadeShader()) 
+        if (DelayedAccessors.ANGELICA != null
+            && !DelayedAccessors.ANGELICA.canDoFadeShader())
 		{
 			return;
         }
@@ -107,7 +111,7 @@ public class RenderHelper
         ClientApi.RENDER_STATE.mcProjectionMatrix = getProjectionMatrix();
         ClientApi.RENDER_STATE.clientLevelWrapper = ClientLevelWrapper.getWrapper(Minecraft.getMinecraft().theWorld);
 	    
-	    if (ANGELICA_ACCESSOR == null)
+	    if (DelayedAccessors.ANGELICA == null)
 	    {
 		    LWJGL.glDisable(GL32.GL_ALPHA_TEST);
 	    }
@@ -120,7 +124,7 @@ public class RenderHelper
 	    {
 		    ClientApi.INSTANCE.renderFadeOpaque();
 	    }
-	    if (ANGELICA_ACCESSOR == null)
+	    if (DelayedAccessors.ANGELICA == null)
 	    {
 		    LWJGL.glEnable(GL32.GL_ALPHA_TEST);
 	    }
@@ -131,7 +135,7 @@ public class RenderHelper
 	
     public static void renderDeferredLods() 
     {
-        if (ANGELICA_ACCESSOR == null) 
+        if (DelayedAccessors.ANGELICA == null)
 		{
             return;
         }

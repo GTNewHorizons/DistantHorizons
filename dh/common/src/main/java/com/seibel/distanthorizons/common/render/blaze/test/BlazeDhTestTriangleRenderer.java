@@ -27,23 +27,30 @@ public class BlazeDhTestTriangleRenderer {}
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.PolygonMode;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.*;
-import com.mojang.blaze3d.vertex.VertexFormat;
 #else
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
@@ -56,6 +63,11 @@ import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftRenderWrapp
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiTestTriangleRenderer;
+
+#if MC_VER > MC_26_3_0
+import com.seibel.distanthorizons.common.render.blaze.BlazeDhMetaRenderer;
+import com.seibel.distanthorizons.common.render.blaze.apply.BlazeDhMcCompositeRenderer;
+#endif
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -169,6 +181,23 @@ public class BlazeDhTestTriangleRenderer implements IDhApiTestTriangleRenderer
 	{
 		this.tryInit();
 		
+		#if MC_VER > MC_26_3_0
+		// MC 26.4 clears its color texture after this
+		BlazeDhMetaRenderer.INSTANCE.dhColorTextureWrapper.clearColor(0);
+
+		try (RenderPassWrapper renderPassWrapper = new RenderPassWrapper(
+			this::getRenderPassName,
+			BlazeDhMetaRenderer.INSTANCE.dhColorTextureWrapper,
+			BlazeDhMetaRenderer.INSTANCE.dhDepthTextureWrapper))
+		{
+			renderPassWrapper.setVertexBuffer(this.vboGpuBuffer);
+			renderPassWrapper.setPipeline(this.pipeline);
+			renderPassWrapper.draw(3);
+		}
+
+		BlazeDhMcCompositeRenderer.INSTANCE.enableCoverageAlpha();
+		BlazeDhMcCompositeRenderer.INSTANCE.uploadUniforms(apiRenderParams);
+		#else
 		this.mcColorTextureViewWrapper.tryWrap(MinecraftRenderWrapper.INSTANCE.getRenderTarget().getColorTexture());
 		this.mcDepthTextureViewWrapper.tryWrap(MinecraftRenderWrapper.INSTANCE.getRenderTarget().getDepthTexture());
 		
@@ -181,6 +210,7 @@ public class BlazeDhTestTriangleRenderer implements IDhApiTestTriangleRenderer
 			renderPassWrapper.setPipeline(this.pipeline);
 			renderPassWrapper.draw(3);
 		}
+		#endif
 	}
 	private String getRenderPassName() { return "distantHorizons:DhTestRenderer"; }
 	

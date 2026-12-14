@@ -67,10 +67,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 #endif
 
 #if MC_VER <= MC_1_21_11
-#else
+#elif MC_VER <= MC_26_2_0
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelTerrainRenderContext;
+#else
 #endif
 
 import net.minecraft.client.multiplayer.ClientLevel;

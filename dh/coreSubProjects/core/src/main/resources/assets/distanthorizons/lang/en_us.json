@@ -507,7 +507,7 @@
   "distanthorizons.config.client.advanced.debugging.enableDebugKeybindings":
     "Enable debug keybindings",
   "distanthorizons.config.client.advanced.debugging.enableDebugKeybindings.@tooltip":
-    "If true several keys can be used to toggle debug states. \nF6 - enable/disable LOD rendering \nF7 - enable/disable LOD only rendering \nF8 - cycle through the different debug rendering modes",
+    "If true several keys can be used to toggle debug states. \nF6 - enable/disable LOD rendering \nF7 - enable/disable LOD only rendering \nF8 - cycle through the different debug rendering modes \nF3+U - also capture the LOD culling frustum (Shift+F3+U to release)",
   "distanthorizons.config.client.advanced.debugging.enableWhiteWorld":
     "Enable white world",
   "distanthorizons.config.client.advanced.debugging.enableWhiteWorld.@tooltip":
@@ -613,6 +613,8 @@
 
   "distanthorizons.config.client.advanced.debugging.f3Screen.showPlayerPos":
     "Show Player Pos",
+  "distanthorizons.config.client.advanced.debugging.f3Screen.showRendererInfo":
+    "Show Renderer Info",
   "distanthorizons.config.client.advanced.debugging.f3Screen.playerPosSectionDetailLevel":
     "Player Section Pos Detail Level",
   "distanthorizons.config.client.advanced.debugging.f3Screen.showThreadPools":

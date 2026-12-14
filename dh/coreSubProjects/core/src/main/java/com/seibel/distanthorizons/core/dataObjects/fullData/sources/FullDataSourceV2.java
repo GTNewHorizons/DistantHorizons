@@ -35,7 +35,6 @@ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.Abs
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListPool;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
-import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos;
 import com.seibel.distanthorizons.core.sql.dto.util.FullDataMinMaxPosUtil;
 import com.seibel.distanthorizons.core.util.*;
 import com.seibel.distanthorizons.core.util.objects.DataCorruptedException;
@@ -305,29 +304,13 @@ public class FullDataSourceV2
 	}
 	
 	/** 
-	 * returns {@link FullDataPointUtil#EMPTY_DATA_POINT} if the given {@link DhBlockPos}
+	 * returns {@link FullDataPointUtil#EMPTY_DATA_POINT} if the given position
 	 * is outside this data source's boundaries.
 	 */
-	public long getDataPointAtBlockPos(int blockPosX, int blockPosY, int blockPosZ, int levelMinY)
+	public long getDataPointAtRelPos(int relX, int relZ, int relBlockPosY)
 	{
-		long requestedPos = DhSectionPos.encode(LodUtil.BLOCK_DETAIL_LEVEL, blockPosX, blockPosZ);
-		
-		// stop if the requested blockPos is outside this datasource
-		{
-			long sectionPos =  DhSectionPos.encodeContaining(DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL, new DhBlockPos(blockPosX, blockPosY, blockPosZ));
-			if (!DhSectionPos.contains(this.pos, sectionPos))
-			{
-				return FullDataPointUtil.EMPTY_DATA_POINT;
-			}
-		}
-		
-		
-		// get the relative data source position
-		byte requestDetailLevel = (byte) (DhSectionPos.getDetailLevel(this.pos) - DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL);
-		long relativePos = DhSectionPos.getDhSectionRelativePositionForDetailLevel(requestedPos, requestDetailLevel);
-		
 		// get the data column
-		LongArrayList dataColumn = this.getColumnAtRelPos(DhSectionPos.getX(relativePos), DhSectionPos.getZ(relativePos));
+		LongArrayList dataColumn = this.tryGetColumnAtRelPos(relX, relZ);
 		if (dataColumn == null)
 		{
 			return FullDataPointUtil.EMPTY_DATA_POINT;
@@ -335,7 +318,6 @@ public class FullDataSourceV2
 		
 		
 		// search for a datapoint that contains the given block y position
-		int relBlockPosY = blockPosY - levelMinY;
 		long dataPoint;
 		for (int i = 0; i < dataColumn.size(); i++)
 		{

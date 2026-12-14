@@ -24,6 +24,8 @@ import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiCullin
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShadowCullingFrustum;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiRenderDefinition;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
+import com.seibel.distanthorizons.core.api.internal.ClientApi;
+import com.seibel.distanthorizons.core.api.internal.rendering.DhRenderState;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
@@ -41,6 +43,7 @@ import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.util.objects.SortedArraySet;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor;
+import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IImmersivePortalsAccessor;
 import com.seibel.distanthorizons.coreapi.ModInfo;
 import com.seibel.distanthorizons.coreapi.interfaces.dependencyInjection.IOverrideInjector;
 import com.seibel.distanthorizons.core.util.math.DhMat4f;
@@ -59,6 +62,7 @@ public class RenderBufferHandler implements AutoCloseable
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
 
 	private static final IIrisAccessor IRIS_ACCESSOR = ModAccessorInjector.INSTANCE.get(IIrisAccessor.class);
+	private static final IImmersivePortalsAccessor IMMERSIVE_PORTALS = ModAccessorInjector.INSTANCE.get(IImmersivePortalsAccessor.class);
 	
 	// static values for re-use to reduce GC pressure
 	private static final float[] JOML_TRANSPOSE_ARRAY = new float[16];
@@ -72,6 +76,10 @@ public class RenderBufferHandler implements AutoCloseable
 	
 	private final SortedArraySet<LodBufferContainer> loadedNearToFarBuffers;
 	private AbstractDhApiRenderDefinition currentRenderDefinition;
+	
+	/** this level's F3+U culling frustum, see {@link DhRenderState#cullingFrustumCaptured} */
+	private final DhMat4f capturedFrustumMatrix = new DhMat4f();
+	private int capturedFrustumCount = 0;
 	/** camera position the buffers are sorted relative to, updated in {@link #buildRenderList} */
 	private double sortCameraBlockX;
 	private double sortCameraBlockZ;
@@ -202,6 +210,25 @@ public class RenderBufferHandler implements AutoCloseable
 				.mul(WORLD_VIEW_JOML_MATRIX);
 
 			FRUSTOM_DH_MATRIX.set(WORLD_VIEW_PROJ_JOML_MATRIX);
+			
+			// F3+U frustum capture
+			// Only the main camera is captured, not the shadow pass or Immersive Portals' portal views
+			DhRenderState renderState = ClientApi.RENDER_STATE;
+			if (renderState.cullingFrustumCaptured && !isShadowPass)
+			{
+				boolean renderingPortal = (IMMERSIVE_PORTALS != null && IMMERSIVE_PORTALS.isRenderingPortal());
+				if (this.capturedFrustumCount != renderState.cullingFrustumCaptureCount && !renderingPortal)
+				{
+					this.capturedFrustumMatrix.set(FRUSTOM_DH_MATRIX);
+					this.capturedFrustumCount = renderState.cullingFrustumCaptureCount;
+				}
+				
+				if (this.capturedFrustumCount == renderState.cullingFrustumCaptureCount)
+				{
+					FRUSTOM_DH_MATRIX.set(this.capturedFrustumMatrix);
+				}
+			}
+			
 			frustum.update(worldMinY, worldMinY + worldHeight, FRUSTOM_DH_MATRIX);
 		}
 		

@@ -106,7 +106,11 @@ public class MixinChunkMapCommon
 		try
 		{
 			// this will throw an exception if the biomes aren't set up
+			#if MC_VER <= MC_26_3_0
 			chunk.getNoiseBiome(0,0,0);
+			#else
+			chunk.getBiome(0,0,0);
+			#endif
 		}
 		catch (Exception e)
 		{

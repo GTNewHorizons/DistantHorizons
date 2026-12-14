@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 @Mixin(Entity.class)
 public class MixinSharedConstants
 { /* not present in older MC versions */ }
-#else
+#elif MC_VER <= MC_26_3_0
 
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -70,4 +70,14 @@ public abstract class MixinSharedConstants
 	}
 	
 }
+
+#else
+
+import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Mixin;
+
+@Mixin(Entity.class)
+public class MixinSharedConstants
+{ /* not present in newer MC versions */ }
+
 #endif

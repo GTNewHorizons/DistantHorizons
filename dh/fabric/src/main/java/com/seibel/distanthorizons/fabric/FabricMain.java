@@ -21,6 +21,7 @@ package com.seibel.distanthorizons.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.seibel.distanthorizons.common.AbstractModInitializer;
+import com.seibel.distanthorizons.common.wrappers.gui.DhDebugScreenEntry;
 import com.seibel.distanthorizons.common.wrappers.minecraft.AbstractMinecraftSharedWrapper;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
@@ -166,5 +167,14 @@ public class FabricMain extends AbstractModInitializer implements ClientModIniti
 			ModAccessorInjector.INSTANCE.get(IBCLibAccessor.class).setRenderCustomFog(false); // Remove BCLib's fog
 		}
 	}
+	
+	#if MC_VER <= MC_26_3_0
+	#else
+	@Override
+	protected void registerDebugScreenEntry()
+	{
+		DhDebugScreenEntry.register();
+	}
+	#endif
 	
 }

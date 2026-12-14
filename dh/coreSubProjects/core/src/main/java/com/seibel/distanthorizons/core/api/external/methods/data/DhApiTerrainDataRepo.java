@@ -597,6 +597,32 @@ public class DhApiTerrainDataRepo implements IDhApiTerrainDataRepo
 					{
 						currentDebugVec3i = rayCast.payload.pos;
 						
+						// can be enabled to debug a whole column
+						if (logFullColumnInDebug)
+						{
+							DhApiTerrainDataPoint[] rayCastColumn = getTerrainDataColumnArray(levelWrapper,
+								DhSectionPos.encode(LodUtil.BLOCK_DETAIL_LEVEL, currentDebugVec3i.x, currentDebugVec3i.z),
+								null, DEBUG_DATA_CACHE).payload;
+							
+							StringBuilder str = new StringBuilder("\n");
+							if (rayCastColumn != null)
+							{
+								for (DhApiTerrainDataPoint point : rayCastColumn)
+								{
+									str.append(
+										point.topYBlockPos 
+										+ " block: " + point.blockStateWrapper.getSerialString() 
+										+ " biome: " + point.biomeWrapper.getSerialString() 
+										//+ " SL: " + point.skyLightLevel 
+										//+ " BL: " + point.blockLightLevel 
+										+ "\n");
+								}
+							}
+							LOGGER.info(str.toString());
+						}
+						
+						
+						
 						// get a string for the block
 						String blockString = "[NULL BLOCK]"; // shouldn't normally happen unless there is an issue with getting the terrain at the given position
 						if (rayCast.payload.dataPoint.blockStateWrapper != null)
@@ -611,28 +637,20 @@ public class DhApiTerrainDataRepo implements IDhApiTerrainDataRepo
 							}
 						}
 						
-						int skyLight = rayCast.payload.dataPoint.skyLightLevel;
-						int blockLight = rayCast.payload.dataPoint.blockLightLevel;
-						
-						// can be enabled to debug a whole column
-						if (logFullColumnInDebug)
+						// get a string for the block
+						String biomeString = "[NULL BIOME]"; // shouldn't normally happen unless there is an issue with getting the terrain at the given position
+						if (rayCast.payload.dataPoint.biomeWrapper != null)
 						{
-							DhApiTerrainDataPoint[] rayCastColumn = getTerrainDataColumnArray(levelWrapper,
-								DhSectionPos.encode(LodUtil.BLOCK_DETAIL_LEVEL, currentDebugVec3i.x, currentDebugVec3i.z),
-								null, DEBUG_DATA_CACHE).payload;
-							
-							StringBuilder str = new StringBuilder("\n");
-							if (rayCastColumn != null)
-							{
-								for (DhApiTerrainDataPoint point : rayCastColumn)
-								{
-									str.append(point.topYBlockPos + " block: " + point.blockStateWrapper.getSerialString() + " SL: " + point.skyLightLevel + " BL: " + point.blockLightLevel + "\n");
-								}
-							}
-							LOGGER.info(str.toString());
+							biomeString = rayCast.payload.dataPoint.biomeWrapper.getSerialString();
 						}
 						
-						LOGGER.info("raycast: " + currentDebugVec3i + " block: " + blockString + " SL: " + skyLight + " BL: " + blockLight);
+						LOGGER.info(
+							"raycast: " + currentDebugVec3i 
+							+ " block: " + blockString
+							+ " biome: " + biomeString
+							//+ " SL: " + rayCast.payload.dataPoint.skyLightLevel 
+							//+ " BL: " + rayCast.payload.dataPoint.blockLightLevel
+						);
 					}
 					else if (rayCast.payload == null && currentDebugVec3i != null)
 					{

@@ -1,13 +1,6 @@
 #version 330 core
 
-in uvec4 vPosition;
-in vec4 color;
-// x: iris material id, y: face normal index, zw: block texture tile id (little endian)
-in uvec4 irisData;
-// xyz: offset inside the block in 256ths, w: flags, see EDhApiTerrainVertexFormat
-in uvec4 offsetData;
-// xy: model texture position, zw: normal, see EDhApiTerrainVertexFormat
-in uvec4 uvNormal;
+#include <distanthorizons:terrain_decode.glsl>
 
 out vec4 vPos;
 out vec4 vertexColor;
@@ -21,7 +14,6 @@ out vec2 vModelUv;
 flat out uint vUsesModelUv;
 
 uniform bool uIsWhiteWorld;
-uniform bool uHasOffsetData;
 
 uniform mat4 uCombinedMatrix;
 uniform vec3 uModelOffset;
@@ -69,32 +61,22 @@ vec2 TAAJitter(vec2 coord, float w)
  */
 void main()
 {
-    vec3 position = vec3(vPosition.xyz);
-    vModelUv = vec2(0.0);
-    vUsesModelUv = 0u;
-    if (uHasOffsetData)
-    {
-        position += vec3(offsetData.xyz) / 256.0;
-        // model positions are signed
-        if ((offsetData.w & 1u) != 0u)
-        {
-            position -= vec3(greaterThan(vPosition.xyz, uvec3(32767u))) * 65536.0;
-        }
-        vModelUv = vec2(uvNormal.xy) / 255.0;
-        vUsesModelUv = offsetData.w & 1u;
-    }
+    DhVertex vertex = dh_decodeVertex(gl_VertexID);
+    vec3 position = vertex.position;
+    vModelUv = vertex.modelUv;
+    vUsesModelUv = vertex.flags & DH_MODEL_UV_FLAG;
     
-    vPos = vec4(position, vPosition.a); // This is so it can be passed to the fragment shader
+    vPos = vec4(position, vertex.meta); // This is so it can be passed to the fragment shader
     
     vBlockPos = position;
-    vNormalIndex = irisData.y;
-    vTextureTileId = irisData.z | (irisData.w << 8u);
+    vNormalIndex = vertex.normalIndex;
+    vTextureTileId = vertex.textureTileId;
     
     vertexWorldPos = position + uModelOffset;
     
     vertexYPos = position.y + uWorldYOffset;
     
-    uint meta = vPosition.a;
+    uint meta = vertex.meta;
     
     uint mirco = (meta & 0xFF00u) >> 8u; // mirco offset which is a xyz 2bit value
     // 0b00 = no offset
@@ -129,11 +111,11 @@ void main()
     
     if (!uIsWhiteWorld)
     {
-        vertexColor *= color;
+        vertexColor *= vertex.color;
     }
     
     // keeps flat models from z-fighting with the block behind them
-    if (uHasOffsetData && (offsetData.w & 2u) != 0u)
+    if ((vertex.flags & DH_FLAT_NEAR_SIDE_FLAG) != 0u)
     {
         vertexWorldPos *= 1.0 - FLAT_MODEL_PULL;
     }
@@ -141,7 +123,7 @@ void main()
     gl_Position = uCombinedMatrix * vec4(vertexWorldPos, 1.0);
 
     // -1 if TAA is diabled
-    if (uFrameMod8 > 0)
+    if (uFrameMod8 >= 0.0)
     {
         // jittering the model around is necessary to smooth out TAA properly
         gl_Position.xy = TAAJitter(gl_Position.xy, gl_Position.w);

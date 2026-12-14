@@ -4,6 +4,7 @@ import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
+import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.interfaces.override.IDhApiOverrideable;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiRenderProxy;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
@@ -19,7 +20,7 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
  * attempting to bind directly via the {@link OverrideInjector#bind(Class, IDhApiOverrideable)} will cause
  * crashing due to render data being in the wrong format/class for the new renderer.
  * 
- * @version 2026-10-18
+ * @version 2026-12-09
  * @since API 7.3.0
  * @see IDhApiRenderProxy#setRenderDefinitionOverrideAsync(AbstractDhApiRenderDefinition, String) 
  * @see IDhApiRenderProxy#clearRenderDefinitionOverrideAsync() 
@@ -54,7 +55,16 @@ public abstract class AbstractDhApiRenderDefinition implements IDhApiOverrideabl
 	 * @since API 7.3.0
 	 */
 	public EDhApiTerrainVertexFormat getTerrainVertexFormat() { return EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE; }
-	
+
+	/**
+	 * The block ID stored in this block's quads, from 0 to 16,777,215. <br>
+	 * Called from DH's worker threads. <br>
+	 * Call {@link IDhApiRenderProxy#clearRenderDataCache()} when the IDs change.
+	 *
+	 * @since API 7.4.0
+	 */
+	public int getBlockId(IDhApiBlockStateWrapper blockState) { return 0; }
+
 	//endregion
 	
 	
@@ -75,7 +85,13 @@ public abstract class AbstractDhApiRenderDefinition implements IDhApiOverrideabl
 	public abstract IDhApiTestTriangleRenderer getTestTriangleRenderer();
 	public abstract IDhApiGenericRenderer getGenericRenderer();
 	public abstract IDhApiBlockTextureAtlas getTextureAtlasWrapper();
-	
+	/**
+	 * Holds the model quad corners for formats that need it, null by default.
+	 *
+	 * @since API 7.4.0
+	 */
+	public IDhApiModelTable getModelTableWrapper() { return null; }
+
 	//endregion
 	
 	

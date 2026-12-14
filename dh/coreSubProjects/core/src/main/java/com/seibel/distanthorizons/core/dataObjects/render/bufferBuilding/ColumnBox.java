@@ -20,7 +20,6 @@
 package com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding;
 
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiBlockMaterial;
-import com.seibel.distanthorizons.api.enums.rendering.EDhApiTransparency;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.render.ColumnRenderSource;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
@@ -61,7 +60,7 @@ public class ColumnBox
 		short blockWidth, short yHeight,
 		short minX, short minY, short minZ,
 		// the raw datapoint color is used for culling purposes and is handled separately to prevent culling issues when the color is modified
-		int color, int rawDataPointColor, byte irisBlockMaterialId, byte skyLight, byte blockLight,
+		int color, int rawDataPointColor, byte irisBlockMaterialId, int blockId, byte skyLight, byte blockLight,
 		long topData, long bottomData, 
 		ColumnRenderView[] adjData, boolean[] isAdjDataSameDetailLevel,
 		@Nullable BlockRenderSet topSet, @Nullable BlockRenderSet bottomSet,
@@ -78,7 +77,7 @@ public class ColumnBox
 		byte skyLightTop = skyLight;
 		byte skyLightBottom = RenderDataPointUtil.doesDataPointExist(bottomData) ? RenderDataPointUtil.getLightSky(bottomData) : LodUtil.MIN_MC_LIGHT;
 		
-		boolean transparencyEnabled = Config.Client.Advanced.Graphics.Quality.transparency.get() == EDhApiTransparency.COMPLETE;
+		boolean transparencyEnabled = builder.doesTransparency();
 		
 		boolean isTransparent = ColorUtil.getAlpha(color) < 255 && transparencyEnabled;
 		boolean overVoid = !RenderDataPointUtil.doesDataPointExist(bottomData);
@@ -131,8 +130,8 @@ public class ColumnBox
 				builder.addQuadUp(
 					minX, maxY, minZ, 
 					blockWidth, 
-					ColorUtil.applyShade(topColor, clientLevelWrapper.getShade(EDhDirection.UP)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.UP),
-					irisBlockMaterialId, 
+					ColorUtil.applyShade(topColor, builder.getShade(EDhDirection.UP)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.UP),
+					irisBlockMaterialId, blockId, 
 					skyLightTop, blockLight, topDrops);
 			}
 		}
@@ -152,8 +151,8 @@ public class ColumnBox
 				builder.addQuadDown(
 					minX, minY, minZ, 
 					blockWidth, 
-					ColorUtil.applyShade(bottomColor, clientLevelWrapper.getShade(EDhDirection.DOWN)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.DOWN), 
-					irisBlockMaterialId, 
+					ColorUtil.applyShade(bottomColor, builder.getShade(EDhDirection.DOWN)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.DOWN), 
+					irisBlockMaterialId, blockId, 
 					skyLightBottom, blockLight);
 			}
 		}
@@ -180,7 +179,7 @@ public class ColumnBox
 						minX, minY, minZ, 
 						blockWidth, yHeight, 
 						northColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.NORTH),
-						irisBlockMaterialId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
+						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
 			}
 			else
@@ -191,7 +190,7 @@ public class ColumnBox
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.NORTH, 
 					minX, minY, minZ, blockWidth, yHeight,
-					northColor, rawDataPointColor, irisBlockMaterialId, blockLight, topDrops, waterloggedModelSet);
+					northColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
 		
@@ -209,7 +208,7 @@ public class ColumnBox
 						minX, minY, maxZ, 
 						blockWidth, yHeight, 
 						southColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.SOUTH),
-						irisBlockMaterialId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
+						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
 			}
 			else
@@ -220,7 +219,7 @@ public class ColumnBox
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.SOUTH,
 					minX, minY, maxZ, blockWidth, yHeight,
-					southColor, rawDataPointColor, irisBlockMaterialId, blockLight, topDrops, waterloggedModelSet);
+					southColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
 		
@@ -238,7 +237,7 @@ public class ColumnBox
 						minX, minY, minZ, 
 						blockWidth, yHeight, 
 						westColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.WEST),
-						irisBlockMaterialId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
+						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
 			}
 			else
@@ -249,7 +248,7 @@ public class ColumnBox
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.WEST, 
 					minX, minY, minZ, blockWidth, yHeight,
-					westColor, rawDataPointColor, irisBlockMaterialId, blockLight, topDrops, waterloggedModelSet);
+					westColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
 		
@@ -267,7 +266,7 @@ public class ColumnBox
 						maxX, minY, minZ, 
 						blockWidth, yHeight, 
 						eastColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.EAST),
-						irisBlockMaterialId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
+						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
 			}
 			else
@@ -278,9 +277,157 @@ public class ColumnBox
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.EAST, 
 					maxX, minY, minZ, blockWidth, yHeight,
-					eastColor, rawDataPointColor, irisBlockMaterialId, blockLight, topDrops, waterloggedModelSet);
+					eastColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
+	}
+	
+	/** The first datapoint with its bottom below the given Y */
+	private static int getFirstIndexBelowY(ColumnRenderView columnView, short y)
+	{
+		// the column is sorted top down
+		int low = 0;
+		int high = columnView.size;
+		while (low < high)
+		{
+			int middle = (low + high) >>> 1;
+			if (RenderDataPointUtil.getYMin(columnView.get(middle)) >= y)
+			{
+				// above Y
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle;
+			}
+		}
+		return low;
+	}
+	
+	/** Splits the range off the top of the unsplit part */
+	private static short addRangeSegments(
+		LongArrayList segments, short yMin, short unsplitTopY,
+		short rangeStart, short rangeEnd, 
+		byte newLight, boolean coversRange)
+	{
+		// No overlap
+		if (unsplitTopY <= rangeStart
+			|| yMin >= rangeEnd)
+		{
+			return unsplitTopY;
+		}
+		
+		// Part above the range
+		if (unsplitTopY > rangeEnd)
+		{
+			segments.add(YSegmentUtil.encode(rangeEnd, unsplitTopY, LodUtil.MAX_MC_LIGHT, false));
+		}
+		
+		// Overlapping part - take minimum light
+		short overlapStart = (short) Math.max(yMin, rangeStart);
+		short overlapEnd = (short) Math.min(unsplitTopY, rangeEnd);
+		byte minLight = (byte) Math.min(newLight, LodUtil.MAX_MC_LIGHT);
+		segments.add(YSegmentUtil.encode(overlapStart, overlapEnd, minLight, coversRange));
+		
+		// the part below the range stays unsplit
+		return overlapStart;
+	}
+	
+	/** Splits the face next to this datapoint and the air gap above it */
+	private static short addAdjPointSegments(
+		LongArrayList segments, short yMin, short unsplitTopY,
+		long adjPoint, long adjAbovePoint, long adjBelowPoint, @Nullable BlockRenderSet adjSet,
+		EDhDirection direction, boolean onBorder, int caveCullingMaxY, boolean transparencyEnabled, 
+		boolean inputTransparent, int dataPointColor, byte irisBlockMaterialId)
+	{
+		short adjMinY = RenderDataPointUtil.getYMin(adjPoint);
+		short adjMaxY = RenderDataPointUtil.getYMax(adjPoint);
+		
+		boolean adjOverVoid = !RenderDataPointUtil.doesDataPointExist(adjBelowPoint);
+		boolean adjTransparent = 
+			!adjOverVoid
+			&& RenderDataPointUtil.getAlpha(adjPoint) < 255
+			&& transparencyEnabled;
+		
+		// models without a full face toward this one can't hide its side,
+		// otherwise a slab placed next to stone would leave a hole in the stone
+		boolean adjSeeThrough = adjTransparent
+			|| !ColumnModel.hasFullFace(adjSet, direction.opposite());
+		
+		byte adjSkyLight = RenderDataPointUtil.getLightSky(adjPoint);
+		byte lightToApply;
+		// whether the adjacent data point hides transparent faces
+		boolean adjCoversRange = true;
+		
+		// the same fluid never needs a face between them
+		boolean isSameFluid = RenderDataPointUtil.isFluid(adjPoint)
+			&& RenderDataPointUtil.getBlockMaterialId(adjPoint) == irisBlockMaterialId;
+		
+		// lowered lava doesn't fill the top of its block,
+		// the same fluid next to it shares its corner heights so there's no gap between them
+		if (!adjTransparent
+			&& !isSameFluid
+			&& RenderDataPointUtil.isSurfaceLowered(adjPoint, adjAbovePoint))
+		{
+			adjMaxY--;
+		}
+		
+		if (!adjSeeThrough)
+		{
+			// Adjacent is opaque
+			
+			// The following logic is done to provide a little bit of overdraw to
+			// prevent holes when low detail LODs are replaced by higher-detail ones
+			// when moving.
+			// If not done higher quality LODs can cause holes due to not 
+			// covering the whole face like the lower detail LODs they replaced,
+			// while still culling most LODs that are covered by other blocks.
+			
+			boolean isLit =
+				RenderDataPointUtil.getLightSky(adjPoint) != LodUtil.MIN_MC_LIGHT
+				|| RenderDataPointUtil.getLightBlock(adjPoint) != LodUtil.MIN_MC_LIGHT;
+			
+			// render the face if...
+			boolean useAdjLighting =
+				// we're on the border... (holes can only happen on LOD borders since faces inside an LOD will always be the same detail level)
+				onBorder
+				// ...this face has some sort of lighting... (0 light generally means the face is covered by other blocks)
+				&& isLit
+				// ...and is above the culling height
+				&& RenderDataPointUtil.getYMax(adjPoint) >= caveCullingMaxY
+				// ...and isn't next to the same fluid (lava has light of 15)
+				&& !isSameFluid;
+			
+			lightToApply = useAdjLighting ? adjSkyLight : SKYLIGHT_COVERED;
+		}
+		else if (inputTransparent
+			&& isSameTransparentBlock(adjPoint, dataPointColor, irisBlockMaterialId))
+		{
+			// Both are the same transparent block (glass next to glass, water next to water),
+			// hide the shared face.
+			// The below light can't be used for this since it is full sky light
+			// whenever the transparent block doesn't block light (IE glass).
+			lightToApply = SKYLIGHT_COVERED;
+		}
+		else
+		{
+			// Adjacent is a different transparent block (IE water next to glass),
+			// the face is visible through it, use below light
+			// models use their own light
+			lightToApply = adjTransparent ? RenderDataPointUtil.getLightSky(adjBelowPoint) : adjSkyLight;
+			adjCoversRange = false;
+		}
+		
+		// Fill overhang area [adjMaxY, adjAboveMinY) with adjSkyLight,
+		// it's above the datapoint so it's split off first
+		short adjAboveMinY = RenderDataPointUtil.getYMin(adjAbovePoint);
+		if (adjMaxY < adjAboveMinY)
+		{
+			unsplitTopY = addRangeSegments(segments, yMin, unsplitTopY, adjMaxY, adjAboveMinY, adjSkyLight, false);
+		}
+		
+		// Apply light to the range [adjMinY, adjMaxY)
+		return addRangeSegments(segments, yMin, unsplitTopY, adjMinY, adjMaxY, lightToApply, adjCoversRange);
 	}
 	
 	private static void makeAdjVerticalQuad(
@@ -289,11 +436,10 @@ public class ColumnBox
 		AdjacentColumnSets adjColumnSets,
 		boolean adjacentIsSameDetailLevel, int caveCullingMaxY, EDhDirection direction,
 		short x, short yMin, short z, short horizontalBlockWidth, short ySize,
-		int color, int dataPointColor, byte irisBlockMaterialId, byte blockLight, short topDrops, @Nullable BlockRenderSet waterloggedModelSet)
+		int color, int dataPointColor, byte irisBlockMaterialId, int blockId, byte blockLight, short topDrops, @Nullable BlockRenderSet waterloggedModelSet)
 	{
-		// pooled arrays
+		// pooled array
 		LongArrayList segments = phantomArrayCheckout.getLongArray(0, 0);
-		LongArrayList newSegments = phantomArrayCheckout.getLongArray(1, 0);
 		
 		
 		
@@ -302,7 +448,7 @@ public class ColumnBox
 		// no adjacent data //
 		//==================//
 		
-		color = ColorUtil.applyShade(color, clientLevelWrapper.getShade(direction));
+		color = ColorUtil.applyShade(color, builder.getShade(direction));
 		
 		if (adjColumnView.size == 0
 			|| RenderDataPointUtil.hasZeroHeight(adjColumnView.get(0)))
@@ -312,7 +458,7 @@ public class ColumnBox
 				x, yMin, z, 
 				horizontalBlockWidth, ySize, 
 				color, tryGetTextureId(faceTileIdsByDirectionOrdinal, direction),
-				irisBlockMaterialId, 
+				irisBlockMaterialId, blockId, 
 				LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 			return;
 		}
@@ -323,49 +469,45 @@ public class ColumnBox
 		// determine face visibility/light //
 		//=================================//
 		
-		boolean transparencyEnabled = Config.Client.Advanced.Graphics.Quality.transparency.get() == EDhApiTransparency.COMPLETE;
+		boolean transparencyEnabled = builder.doesTransparency();
 		boolean inputTransparent = ColorUtil.getAlpha(color) < 255 && transparencyEnabled;
 		short yMax = (short) (yMin + ySize);
 		
+		boolean onBorder = 
+			(direction == EDhDirection.WEST && x == 0)
+			|| (direction == EDhDirection.NORTH && z == 0)
+			|| (direction == EDhDirection.EAST && x == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)))
+			|| (direction == EDhDirection.SOUTH && z == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)));
 		
 		int adjCount = adjColumnView.size;
 		
-		// Start with the entire range at max light
-		segments.add(YSegmentUtil.encode(yMin, yMax, LodUtil.MAX_MC_LIGHT, false));
+		// the face below this isn't split yet
+		short unsplitTopY = yMax;
 		
-		// Process each adjacent datapoint and split segments as needed
-		// (index -1 is a special case for the void datapoint)
-		for (int adjIndex = -1; adjIndex < adjCount; adjIndex++)
+		// Process each adjacent datapoint from the top down
+		for (int adjIndex = getFirstIndexBelowY(adjColumnView, yMax); adjIndex < adjCount; adjIndex++)
 		{
-			long adjPoint = (adjIndex != -1) 
-				? adjColumnView.get(adjIndex) 
-				: adjColumnView.getVoid();
+			long adjPoint = adjColumnView.get(adjIndex);
+			
+			// the rest of the column is empty
+			if (!RenderDataPointUtil.doesDataPointExist(adjPoint))
+			{
+				break;
+			}
+			
 			short adjMinY = RenderDataPointUtil.getYMin(adjPoint);
-			short adjMaxY = RenderDataPointUtil.getYMax(adjPoint);
 			
 			// skip empty adjacent points
-			// or points below this one
-			if (!RenderDataPointUtil.doesDataPointExist(adjPoint)
-				|| RenderDataPointUtil.hasZeroHeight(adjPoint)
-				|| yMax <= adjMinY)
+			if (RenderDataPointUtil.hasZeroHeight(adjPoint))
 			{
 				continue;
 			}
 			
 			
 			long adjAbovePoint = (adjIndex > 0) ? adjColumnView.get(adjIndex - 1) : RenderDataPointUtil.EMPTY_DATA;
-			
-			long adjBelowPoint;
-			if (adjIndex != -1)
-			{
-				adjBelowPoint = (adjIndex + 1 < adjCount) 
-					? adjColumnView.get(adjIndex + 1) 
-					: adjColumnView.getVoid();
-			}
-			else
-			{
-				adjBelowPoint = adjColumnView.getVoid();
-			}
+			long adjBelowPoint = (adjIndex + 1 < adjCount) 
+				? adjColumnView.get(adjIndex + 1) 
+				: adjColumnView.getVoid();
 			
 			// the datapoint below this may be empty due to how datapoint reducing
 			// is done. In that case use the void datapoint.
@@ -374,109 +516,35 @@ public class ColumnBox
 				adjBelowPoint = adjColumnView.getVoid();
 			}
 			
-			boolean adjOverVoid = !RenderDataPointUtil.doesDataPointExist(adjBelowPoint);
-			boolean adjTransparent = 
-				!adjOverVoid
-				&& RenderDataPointUtil.getAlpha(adjPoint) < 255
-				&& transparencyEnabled;
+			BlockRenderSet adjSet = adjColumnSets.getDataPointRenderSet(direction, adjIndex);
+			unsplitTopY = addAdjPointSegments(
+				segments, yMin, unsplitTopY,
+				adjPoint, adjAbovePoint, adjBelowPoint, adjSet,
+				direction, onBorder, caveCullingMaxY, transparencyEnabled, inputTransparent, dataPointColor, irisBlockMaterialId);
 			
-			BlockRenderSet adjSet = (adjIndex != -1) ? adjColumnSets.getDataPointRenderSet(direction, adjIndex) : null;
-			// models without a full face toward this one can't hide its side,
-			// otherwise a slab placed next to stone would leave a hole in the stone
-			boolean adjSeeThrough = adjTransparent
-				|| !ColumnModel.hasFullFace(adjSet, direction.opposite());
-			
-			byte adjSkyLight = RenderDataPointUtil.getLightSky(adjPoint);
-			byte lightToApply;
-			// whether the adjacent data point hides transparent faces
-			boolean adjCoversRange = true;
-			
-			// the same fluid never needs a face between them
-			boolean isSameFluid = RenderDataPointUtil.isFluid(adjPoint)
-				&& RenderDataPointUtil.getBlockMaterialId(adjPoint) == irisBlockMaterialId;
-
-			// lowered lava doesn't fill the top of its block,
-			// the same fluid next to it shares its corner heights so there's no gap between them
-			if (!adjTransparent
-				&& !isSameFluid
-				&& RenderDataPointUtil.isSurfaceLowered(adjPoint, adjAbovePoint))
+			// lower points can't reach this face
+			if (adjMinY <= yMin)
 			{
-				adjMaxY--;
+				break;
 			}
-			
-			if (!adjSeeThrough)
-			{
-				// Adjacent is opaque
-				
-				// The following logic is done to provide a little bit of overdraw to
-				// prevent holes when low detail LODs are replaced by higher-detail ones
-				// when moving.
-				// If not done higher quality LODs can cause holes due to not 
-				// covering the whole face like the lower detail LODs they replaced,
-				// while still culling most LODs that are covered by other blocks.
-				
-				boolean onBorder = 
-					(direction == EDhDirection.WEST && x == 0)
-					|| (direction == EDhDirection.NORTH && z == 0)
-					|| (direction == EDhDirection.EAST && x == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)))
-					|| (direction == EDhDirection.SOUTH && z == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)));
-				
-				boolean isLit =
-					RenderDataPointUtil.getLightSky(adjPoint) != LodUtil.MIN_MC_LIGHT
-					|| RenderDataPointUtil.getLightBlock(adjPoint) != LodUtil.MIN_MC_LIGHT;
-				
-				// render the face if...
-				boolean useAdjLighting =
-					// we're on the border... (holes can only happen on LOD borders since faces inside an LOD will always be the same detail level)
-					onBorder
-					// ...this face has some sort of lighting... (0 light generally means the face is covered by other blocks)
-					&& isLit
-					// ...and is above the culling height
-					&& RenderDataPointUtil.getYMax(adjPoint) >= caveCullingMaxY
-					// ...and isn't next to the same fluid (lava has light of 15)
-					&& !isSameFluid;
-				
-				lightToApply = useAdjLighting ? adjSkyLight : SKYLIGHT_COVERED;
-			}
-			else if (inputTransparent
-				&& isSameTransparentBlock(adjPoint, dataPointColor, irisBlockMaterialId))
-			{
-				// Both are the same transparent block (glass next to glass, water next to water),
-				// hide the shared face.
-				// The below light can't be used for this since it is full sky light
-				// whenever the transparent block doesn't block light (IE glass).
-				lightToApply = SKYLIGHT_COVERED;
-			}
-			else
-			{
-				// Adjacent is a different transparent block (IE water next to glass),
-				// the face is visible through it, use below light
-				// models use their own light
-				lightToApply = adjTransparent ? RenderDataPointUtil.getLightSky(adjBelowPoint) : adjSkyLight;
-				adjCoversRange = false;
-			}
-			
-			
-			// Apply light to the range [adjMinY, adjMaxY)
-			applyLightToRangeAndPopulateNewSgements(segments, newSegments, adjMinY, adjMaxY, lightToApply, adjCoversRange);
-			{
-				// swap references so we can use the newly populated segments
-				LongArrayList temp = segments;
-				segments = newSegments;
-				newSegments = temp;
-			}
-			
-			// Fill overhang area [adjMaxY, adjAboveMinY) with adjSkyLight
-			short adjAboveMinY = RenderDataPointUtil.getYMin(adjAbovePoint);
-			if (adjMaxY < adjAboveMinY)
-			{
-				applyLightToRangeAndPopulateNewSgements(segments, newSegments, adjMaxY, adjAboveMinY, adjSkyLight, false);
-				{
-					LongArrayList temp = segments;
-					segments = newSegments;
-					newSegments = temp;
-				}
-			}
+		}
+		
+		// the void datapoint is below all the others
+		long voidPoint = adjColumnView.getVoid();
+		if (unsplitTopY > yMin
+			&& RenderDataPointUtil.doesDataPointExist(voidPoint)
+			&& !RenderDataPointUtil.hasZeroHeight(voidPoint))
+		{
+			unsplitTopY = addAdjPointSegments(
+				segments, yMin, unsplitTopY,
+				voidPoint, RenderDataPointUtil.EMPTY_DATA, voidPoint, null,
+				direction, onBorder, caveCullingMaxY, transparencyEnabled, inputTransparent, dataPointColor, irisBlockMaterialId);
+		}
+		
+		// nothing is next to the rest of the face
+		if (unsplitTopY > yMin)
+		{
+			segments.add(YSegmentUtil.encode(yMin, unsplitTopY, LodUtil.MAX_MC_LIGHT, false));
 		}
 		
 		
@@ -489,7 +557,7 @@ public class ColumnBox
 		short grassSideTileId = BlockRenderRegistry.UNTEXTURED_ID;
 		short grassOverlayTileId = BlockRenderRegistry.UNTEXTURED_ID;
 		int grassOverlayColor = color;
-		if (irisBlockMaterialId == EDhApiBlockMaterial.GRASS.index
+		if ((irisBlockMaterialId == EDhApiBlockMaterial.GRASS.index || irisBlockMaterialId == EDhApiBlockMaterial.NETHER_STONE.index)
 			&& faceTileIdsByDirectionOrdinal != null
 			&& faceTileIdsByDirectionOrdinal.length > BlockRenderRegistry.GRASS_OVERLAY_TILE_INDEX
 			&& faceTileIdsByDirectionOrdinal[BlockRenderRegistry.GRASS_SIDE_TILE_INDEX] != BlockRenderRegistry.UNTEXTURED_ID
@@ -501,12 +569,15 @@ public class ColumnBox
 			grassOverlayTileId = faceTileIdsByDirectionOrdinal[BlockRenderRegistry.GRASS_OVERLAY_TILE_INDEX];
 			
 			// the rest of the side is dirt
-			color = ColorUtil.applyShade(clientLevelWrapper.getDirtBlockColor(), clientLevelWrapper.getShade(direction));
-			irisBlockMaterialId = EDhApiBlockMaterial.DIRT.index;
+			if (irisBlockMaterialId == EDhApiBlockMaterial.GRASS.index)
+			{
+				color = ColorUtil.applyShade(clientLevelWrapper.getDirtBlockColor(), builder.getShade(direction));
+				irisBlockMaterialId = EDhApiBlockMaterial.DIRT.index;
+			}
 		}
 		boolean hasGrassOverlay = (grassOverlayTileId != BlockRenderRegistry.UNTEXTURED_ID);
 		// cut bases use the dirt color
-		int grassSideColor = hasGrassOverlay ? color : ColorUtil.applyShade(ColorUtil.WHITE, clientLevelWrapper.getShade(direction));
+		int grassSideColor = hasGrassOverlay ? color : ColorUtil.applyShade(ColorUtil.WHITE, builder.getShade(direction));
 		
 		for (int i = 0; i < segments.size(); i++)
 		{
@@ -521,7 +592,7 @@ public class ColumnBox
 					builder, direction,
 					x, z, horizontalBlockWidth,
 					grassSideColor, grassSideTileId,
-					irisBlockMaterialId, blockLight,
+					irisBlockMaterialId, blockId, blockLight,
 					YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),
 					inputTransparent,
 					yMax, yMax - 1,
@@ -533,7 +604,7 @@ public class ColumnBox
 						builder, direction,
 						x, z, horizontalBlockWidth,
 						grassOverlayColor, grassOverlayTileId,
-						irisBlockMaterialId, blockLight,
+						irisBlockMaterialId, blockId, blockLight,
 						YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),
 						inputTransparent,
 						yMax, yMax - 1,
@@ -547,7 +618,7 @@ public class ColumnBox
 				builder, direction,
 				x, z, horizontalBlockWidth,
 				color, tryGetTextureId(faceTileIdsByDirectionOrdinal, direction),
-				irisBlockMaterialId, blockLight,
+				irisBlockMaterialId, blockId, blockLight,
 				YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),
 				inputTransparent, 
 				quadTopY, YSegmentUtil.getStartY(segment),
@@ -556,67 +627,14 @@ public class ColumnBox
 		}
 	}
 	
-	/**
-	 * Apply the new light value over the given y range,
-	 * splitting segments as needed
-	 * and putting the new segments into "newSegments"
-	 * <p>
-	 * source: claude.ai
-	 */
-	private static void applyLightToRangeAndPopulateNewSgements(
-			LongArrayList segments, LongArrayList newSegments, 
-			short rangeStart, short rangeEnd, 
-			byte newLight, boolean coversRange)
-	{
-		// clear the pooled array that the new segments will go into
-		newSegments.clear();
-		
-		for (int i = 0; i < segments.size(); i++)
-		{
-			long seg = segments.getLong(i);
-			short endY = YSegmentUtil.getEndY(seg);
-			short startY = YSegmentUtil.getStartY(seg);
-			byte skyLight = YSegmentUtil.getSkyLight(seg);
-			boolean covered = YSegmentUtil.isCovered(seg);
-			
-			// No overlap
-			if (endY <= rangeStart 
-				|| startY >= rangeEnd)
-			{
-				newSegments.add(seg);
-				continue;
-			}
-			
-			// Partial or complete overlap - need to split
-			
-			// Part before the range
-			if (startY < rangeStart)
-			{
-				newSegments.add(YSegmentUtil.encode(startY, rangeStart, skyLight, covered));
-			}
-			
-			// Overlapping part - take minimum light
-			short overlapStart = (short)Math.max(startY, rangeStart);
-			short overlapEnd = (short)Math.min(endY, rangeEnd);
-			byte minLight = (byte) Math.min(newLight, skyLight);
-			newSegments.add(YSegmentUtil.encode(overlapStart, overlapEnd, minLight, covered || coversRange));
-			
-			// Part after the range
-			if (endY > rangeEnd)
-			{
-				newSegments.add(YSegmentUtil.encode(rangeEnd, endY, skyLight, covered));
-			}
-		}
-	}
-	
 	private static void tryAddVerticalFaceWithSkyLightToBuilder(
 		LodQuadBuilder builder, EDhDirection direction,
 		short x, short z, short horizontalWidth,
 		int color, short faceTextureId, 
-		byte irisBlockMaterialId, 
+		byte irisBlockMaterialId, int blockId, 
 		byte blockLight, byte lastSkyLight, boolean covered,
 		boolean inputTransparent, 
-		int quadTopY, int quadBottomY, short topDrops, @Nullable BlockRenderSet waterloggedModelSet, boolean cutOut
+		int quadTopY, int quadBottomY, short topDrops, @Nullable BlockRenderSet waterloggedModelSet, boolean usesModelUv
 		)
 	{
 		// invalid positions will have a negative skylight
@@ -646,7 +664,7 @@ public class ColumnBox
 			x, (short) quadBottomY, z, 
 			horizontalWidth, height, 
 			color, faceTextureId,
-			irisBlockMaterialId, lastSkyLight, blockLight, topDrops, waterloggedModelSet, cutOut);
+			irisBlockMaterialId, blockId, lastSkyLight, blockLight, topDrops, waterloggedModelSet, usesModelUv);
 	}
 	
 	//endregion

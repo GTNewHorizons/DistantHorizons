@@ -72,6 +72,11 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 #elif MC_VER <= MC_26_3_0
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+#else
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.seibel.distanthorizons.common.render.blaze.apply.BlazeDhMcCompositeRenderer;
+import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 #endif
 
 
@@ -245,14 +250,14 @@ public class MixinLevelRenderer
 	
 	
 	
-	//==============//
-	// MC 26.3 plus //
-	//==============//
+	//================//
+	// MC 26.2 - 26.3 //
+	//================//
 	//region
 	
 	#if MC_VER <= MC_26_2_0
 	// handled in game renderer
-	#else
+	#elif MC_VER <= MC_26_3_0
 	
 	@Inject(at = @At("HEAD"), method = "prepareTranslucents")
 	private void prepareTranslucents(
@@ -286,6 +291,86 @@ public class MixinLevelRenderer
 	
 	//endregion
 	
+	
+	
+	//=========//
+	// MC 26.4 //
+	//=========//
+	//region
+	
+	#if MC_VER < MC_26_4_0
+	// handled above
+	#else
+	
+	/**
+	 * MC 26.4's main render pass clears color and depth when it's created (after this method),
+	 * and Blaze3D can't open a render pass while MC's main pass is open,
+	 * so DH renders everything into its own textures here
+	 * and then composites the result into MC's main pass later,
+	 * see {@link #executeClassicTransparency} and {@link #executeOit}. <br><br>
+	 *
+	 * Main pass order in 26.4: <br>
+	 * - clear  <br>
+	 * - sky (if improved fog is off)  <br>
+	 * - solid terrain  <br>
+	 * - blitSky (if improved fog is on) <br>
+	 * - <b>classic transparency</b> (if OIT is off)  <br>
+	 * - close  <br>
+	 * - <b>OIT</b> (if OIT is on) <br>
+	 */
+	@Inject(at = @At("HEAD"), method = "prepareTranslucents")
+	private void prepareTranslucents(CallbackInfo callback)
+	{
+		// prevents compositing stale textures if DH doesn't render this frame
+		BlazeDhMcCompositeRenderer.INSTANCE.clearPending();
+		
+		ClientApi.RENDER_STATE.mcModelViewMatrix = McObjectConverter.convert(RenderSystem.getModelViewStack());
+		ClientApi.RENDER_STATE.canRenderOrThrow();
+		
+		ClientApi.INSTANCE.renderLods();
+	}
+	
+	/**
+	 * Runs inside MC's main render pass after the sky and opaque terrain
+	 * (including the improved fog sky blit) have been drawn, but before vanilla's translucent terrain.
+	 * Only called when OIT is disabled.
+	 */
+	@Inject(at = @At("HEAD"), method = "executeClassicTransparency")
+	private void executeClassicTransparency(
+		final ChunkSectionsToRender chunkSectionsToRender, final ChunkSectionsToRender.ImprovedFogTextures improvedFogTextures,
+		final FeatureRenderDispatcher.PreparedFrame featureFrame, final RenderPass renderPass, final boolean hasWaterMask,
+		CallbackInfo callback)
+	{
+		BlazeDhMcCompositeRenderer.INSTANCE.tryRenderIntoMcRenderPass(renderPass);
+	}
+	
+	// improved transparency is necessary since the normal transparent pass is in the same renderPass
+	// preventing us from adding our own render pass inbetween
+	@Inject(at = @At("HEAD"), method = "executeOit")
+	private void executeOit(
+		final ChunkSectionsToRender chunkSectionsToRender, final FeatureRenderDispatcher.PreparedFrame featureFrame, final boolean hasWaterMask,
+		CallbackInfo callback)
+	{
+		// MC's main pass is already closed when OIT is enabled,
+		// so DH needs its own pass. This happens before vanilla's translucents
+		// are composited so they still draw over the LODs.
+		BlazeDhMcCompositeRenderer.INSTANCE.tryRenderWithOwnRenderPass();
+		
+		ClientApi.INSTANCE.renderFadeTransparent();
+	}
+	
+	@Inject(at = @At("HEAD"), method = "executeOutline")
+	private void executeOutline(
+		final FeatureRenderDispatcher.PreparedFrame featureFrame,
+		CallbackInfo callback)
+	{
+		ClientApi.INSTANCE.renderDeferredLodsForShaders();
+		ClientApi.INSTANCE.renderFadeOpaque();
+	}
+	
+	#endif
+	
+	//endregion
 	
 	
 	

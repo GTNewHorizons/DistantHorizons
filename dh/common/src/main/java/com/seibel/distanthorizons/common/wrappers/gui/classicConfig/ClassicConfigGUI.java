@@ -269,8 +269,12 @@ public class ClassicConfigGUI
 				}
 				#else
 				AbstractWidget button = (AbstractWidget) buttonEntry.button;
-                if (button == null || !button.visible) continue;
-
+				#if MC_VER <= MC_26_3_0
+				if (button == null || !button.visible) continue;
+				#else
+                if (button == null || !button.isVisible()) continue;
+				#endif
+				
                 #if MC_VER < MC_1_19_4
                 double minX = button.x;
                 double minY = button.y;
@@ -400,8 +404,10 @@ public class ClassicConfigGUI
 		public void render(GuiGraphics matrices, int index, int y, int x, int entryWidth, int entryHeight, int mouseX, int mouseY, boolean hovered, float tickDelta)
 		#elif MC_VER <= MC_1_21_11
 		public void renderContent(GuiGraphics matrices, int mouseX, int mouseY, boolean hovered, float tickDelta)
-		#else
+		#elif MC_VER <= MC_26_3_0
 		public void extractContent(GuiGraphicsExtractor matrices, int mouseX, int mouseY, boolean hovered, float tickDelta)
+		#else
+		public void extractContent(GuiGraphicsExtractor matrices, boolean hovered)
 		#endif
 		{
 			try
@@ -442,8 +448,10 @@ public class ClassicConfigGUI
 					{
 						#if MC_VER <= MC_1_21_11
 						this.button.render(matrices, mouseX, mouseY, tickDelta);
-						#else
+						#elif MC_VER <= MC_26_3_0
 						this.button.extractRenderState(matrices, mouseX, mouseY, tickDelta);
+						#else
+						this.button.extractRenderState(matrices);
 						#endif
 					}	
 					#endif
@@ -463,8 +471,10 @@ public class ClassicConfigGUI
 					((GuiButton) this.resetButton).drawButton(Minecraft.getMinecraft(), mouseX, mouseY, tickDelta);
 					#elif MC_VER <= MC_1_21_11
 					this.resetButton.render(matrices, mouseX, mouseY, tickDelta);
-					#else
+					#elif MC_VER <= MC_26_3_0
 					this.resetButton.extractRenderState(matrices, mouseX, mouseY, tickDelta);
+					#else
+					this.resetButton.extractRenderState(matrices);
 					#endif
 				}
 				
@@ -482,8 +492,10 @@ public class ClassicConfigGUI
 					((GuiButton) this.indexButton).drawButton(Minecraft.getMinecraft(), mouseX, mouseY, tickDelta);
 					#elif MC_VER <= MC_1_21_11
 					this.indexButton.render(matrices, mouseX, mouseY, tickDelta);
-					#else
+					#elif MC_VER <= MC_26_3_0
 					this.indexButton.extractRenderState(matrices, mouseX, mouseY, tickDelta);
+					#else
+					this.indexButton.extractRenderState(matrices);
 					#endif
 				}
 				

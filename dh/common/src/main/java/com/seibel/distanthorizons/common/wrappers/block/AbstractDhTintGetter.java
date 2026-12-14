@@ -6,6 +6,7 @@ import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSour
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable;
+import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 import com.seibel.distanthorizons.coreapi.util.ColorUtil;
 import com.seibel.distanthorizons.core.util.FullDataPointUtil;
 
@@ -138,19 +139,24 @@ public abstract class AbstractDhTintGetter implements BlockAndTintGetter
 		int zMin = mutableBlockPos.getZ() - this.smoothingRadiusInBlocks;
 		int zMax = mutableBlockPos.getZ() + this.smoothingRadiusInBlocks + 1;
 		
-		int levelMinY = this.clientLevelWrapper.getMinHeight();
+		int relBlockPosY = mutableBlockPos.getY() - this.clientLevelWrapper.getMinHeight();
+		int sectionMinBlockX = DhSectionPos.getMinCornerBlockX(this.fullDataSource.getPos());
+		int sectionMinBlockZ = DhSectionPos.getMinCornerBlockZ(this.fullDataSource.getPos());
+		
+		// nearby positions usually share a biome
+		BiomeWrapper lastBiomeWrapper = null;
+		int lastColor = ClientBlockStateColorCache.INVALID_COLOR;
 		
 		for (int x = xMin; x < xMax; x++)
 		{
 			for (int z = zMin; z < zMax; z++)
 			{
-				mutableBlockPos.setX(x);
-				mutableBlockPos.setZ(z);
-				
 				// this can return the same position/datapoint for larger LODs duplicating work,
 				// however for small smoothing ranges that isn't a big deal and for large LODs
 				// we ignore smoothing anyway
-				long dataPoint = this.fullDataSource.getDataPointAtBlockPos(mutableBlockPos.getX(), mutableBlockPos.getY(), mutableBlockPos.getZ(), levelMinY);
+				int relX = BitShiftUtil.divideByPowerOfTwo(x - sectionMinBlockX, dataSourceDetailLevel);
+				int relZ = BitShiftUtil.divideByPowerOfTwo(z - sectionMinBlockZ, dataSourceDetailLevel);
+				long dataPoint = this.fullDataSource.getDataPointAtRelPos(relX, relZ, relBlockPosY);
 				if (dataPoint == FullDataPointUtil.EMPTY_DATA_POINT)
 				{
 					continue;
@@ -160,7 +166,12 @@ public abstract class AbstractDhTintGetter implements BlockAndTintGetter
 				// get the color for this nearby position
 				int id = FullDataPointUtil.getId(dataPoint);
 				BiomeWrapper biomeWrapper = (BiomeWrapper) this.fullDataSource.mapping.getBiomeWrapper(id);
-				int color = this.tryGetClientBiomeColor(colorResolver, biomeWrapper);
+				if (biomeWrapper != lastBiomeWrapper)
+				{
+					lastColor = this.tryGetClientBiomeColor(colorResolver, biomeWrapper);
+					lastBiomeWrapper = biomeWrapper;
+				}
+				int color = lastColor;
 				if (color == ClientBlockStateColorCache.INVALID_COLOR)
 				{
 					return ClientBlockStateColorCache.INVALID_COLOR;
@@ -357,7 +368,8 @@ public abstract class AbstractDhTintGetter implements BlockAndTintGetter
 	public static void setStaticColor(BlockStateWrapper blockStateWrapper, BiomeWrapper biomeWrapper, Integer colorInt)
 	{
 		BlockBiomeWrapperPair pair = BlockBiomeWrapperPair.get(blockStateWrapper, biomeWrapper);
-		COLOR_BY_BLOCK_BIOME_PAIR.put(pair, colorInt);
+		// blended tints already saved the biome's own color
+		COLOR_BY_BLOCK_BIOME_PAIR.putIfAbsent(pair, colorInt);
 	}
 	
 	public static void clear() { COLOR_BY_BLOCK_BIOME_PAIR.clear(); }

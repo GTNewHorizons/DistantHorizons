@@ -62,8 +62,10 @@ import net.minecraft.world.World;
 #elif MC_VER <= MC_1_12_2
 #elif MC_VER <= MC_1_20_4
 import net.minecraft.world.level.chunk.ChunkStatus;
-#else
+#elif MC_VER <= MC_26_3_0
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+#else
+import net.minecraft.world.level.biome.BiomeManager;
 #endif
 
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -242,8 +244,10 @@ public class ServerLevelWrapper implements IServerLevelWrapper
 	{
 		#if MC_VER <= MC_1_12_2
 		return this.level.getSeed();
-		#else
+		#elif MC_VER <= MC_26_3_0
 		return this.level.getBiomeManager().biomeZoomSeed;
+		#else
+		return this.level.uncachedBiomeResolver.biomeZoomSeed;
 		#endif
 	}
 	

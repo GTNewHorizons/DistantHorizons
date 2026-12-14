@@ -145,8 +145,14 @@ public class DependencySetup implements IDependencySetup
 		AbstractDhApiRenderDefinition renderDefinition;
 		if (renderingApiEnum == EDhApiRenderingEngine.OPEN_GL)
 		{
+			#if MC_VER <= MC_26_3_0
 			validApi = true;
 			renderDefinition = new GlDhRenderApiDefinition();
+			#else
+			// MC 26.4+ only supports Blaze3D, see VersionConstants.isOpenGlRenderingEngineSupported()
+			validApi = false;
+			renderDefinition = null;
+			#endif
 		}
 		else if (renderingApiEnum == EDhApiRenderingEngine.BLAZE_3D)
 		{
@@ -168,7 +174,7 @@ public class DependencySetup implements IDependencySetup
 		// crash if an invalid API is set
 		if (!validApi)
 		{
-			String message = "The Distant Horizons rendering engine ["+renderDefinition.getName()+"]-["+renderingApiEnum+"] is not supported with this Minecraft config, reverting to ["+ EDhApiRenderingEngine.AUTO+"].";
+			String message = "The Distant Horizons rendering engine ["+renderingApiEnum+"] is not supported with this Minecraft config, reverting to ["+ EDhApiRenderingEngine.AUTO+"].";
 			Config.Client.Advanced.Graphics.Experimental.renderingEngine.set(EDhApiRenderingEngine.AUTO);
 			return CompletableFuture.completedFuture(message);
 		}

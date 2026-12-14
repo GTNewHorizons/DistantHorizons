@@ -22,6 +22,7 @@ package com.seibel.distanthorizons.common.util;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiDebugRendering;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRendererMode;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftClientWrapper;
+import com.seibel.distanthorizons.core.api.internal.ClientApi;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
@@ -39,7 +40,7 @@ import org.lwjgl.glfw.GLFW;
 #endif
 
 /** 
- * Handles DH's debug keybinds (F6, F7 and F8). 
+ * Handles DH's debug keybinds (F6, F7, F8 and F3+U).
  * Since key codes change between Minecraft versions this lives in common.
  */
 public class DebugKeybindHandler
@@ -50,18 +51,30 @@ public class DebugKeybindHandler
 	private static final int KEY_F6 = Keyboard.KEY_F6;
 	private static final int KEY_F7 = Keyboard.KEY_F7;
 	private static final int KEY_F8 = Keyboard.KEY_F8;
+	private static final int KEY_F3 = Keyboard.KEY_F3;
+	private static final int KEY_U = Keyboard.KEY_U;
+	private static final int KEY_LEFT_SHIFT = Keyboard.KEY_LSHIFT;
+	private static final int KEY_RIGHT_SHIFT = Keyboard.KEY_RSHIFT;
 	#elif MC_VER <= MC_26_2_0
 	private static final int KEY_F6 = GLFW.GLFW_KEY_F6;
 	private static final int KEY_F7 = GLFW.GLFW_KEY_F7;
 	private static final int KEY_F8 = GLFW.GLFW_KEY_F8;
+	private static final int KEY_F3 = GLFW.GLFW_KEY_F3;
+	private static final int KEY_U = GLFW.GLFW_KEY_U;
+	private static final int KEY_LEFT_SHIFT = GLFW.GLFW_KEY_LEFT_SHIFT;
+	private static final int KEY_RIGHT_SHIFT = GLFW.GLFW_KEY_RIGHT_SHIFT;
 	#else
 	// 26.3 uses SDL key codes instead of GLFW
 	private static final int KEY_F6 = InputConstants.KEY_F6;
 	private static final int KEY_F7 = InputConstants.KEY_F7;
 	private static final int KEY_F8 = InputConstants.KEY_F8;
+	private static final int KEY_F3 = InputConstants.KEY_F3;
+	private static final int KEY_U = InputConstants.KEY_U;
+	private static final int KEY_LEFT_SHIFT = InputConstants.KEY_LSHIFT;
+	private static final int KEY_RIGHT_SHIFT = InputConstants.KEY_RSHIFT;
 	#endif
 	
-	private static final int[] DEBUG_KEYS = { KEY_F6, KEY_F7, KEY_F8 };
+	private static final int[] DEBUG_KEYS = { KEY_F6, KEY_F7, KEY_F8, KEY_U };
 	private static final boolean[] wasDebugKeyDown = new boolean[DEBUG_KEYS.length];
 	
 	
@@ -93,6 +106,21 @@ public class DebugKeybindHandler
 		{
 			Config.Client.Advanced.Debugging.debugRenderingColors.set(EDhApiDebugRendering.next(Config.Client.Advanced.Debugging.debugRenderingColors.get()));
 			MC_CLIENT.sendChatMessage("F8: Set debug mode to " + Config.Client.Advanced.Debugging.debugRenderingColors.get());
+		}
+		else if (keyCode == KEY_U && isKeyDown(KEY_F3) && !isScreenOpen())
+		{
+			// mirrors vanilla's F3+U frustum capture,
+			// capturing and releasing are separate keys like vanilla, which also helps prevent DH from falling out of sync
+			if (isKeyDown(KEY_LEFT_SHIFT) || isKeyDown(KEY_RIGHT_SHIFT))
+			{
+				ClientApi.RENDER_STATE.releaseCullingFrustum();
+				MC_CLIENT.sendChatMessage("Shift+F3+U: Released LOD culling frustum");
+			}
+			else
+			{
+				ClientApi.RENDER_STATE.captureCullingFrustum();
+				MC_CLIENT.sendChatMessage("F3+U: Captured LOD culling frustum");
+			}
 		}
 	}
 	

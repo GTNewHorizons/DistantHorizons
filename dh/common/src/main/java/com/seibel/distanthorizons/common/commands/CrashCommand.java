@@ -67,9 +67,24 @@ public class CrashCommand extends AbstractDhCommand
 	public LiteralArgumentBuilder<CommandSourceStack> buildCommand()
 	{
 		return literal("crash")
+				#if MC_VER <= MC_26_3_0
 				.requires(this::isPlayerSource)
+				#else
+				// player source check done in executes 
+				#endif
 				.then(literal("encode")
-						.executes(c -> {
+						.executes(c -> 
+						{
+							#if MC_VER <= MC_26_3_0
+							#else
+							// MC 26.4+ only accepts permission-based predicates in requires(),
+							// so the player-source check is done when executing instead
+							if (!this.isPlayerSource(c.getSource())) 
+							{
+								return 0; 
+							}
+							#endif
+							
 							assert SharedApi.tryGetDhServerWorld() != null;
 							
 							ServerPlayerState serverPlayerState = SharedApi.tryGetDhServerWorld().getServerPlayerStateManager()
@@ -82,6 +97,15 @@ public class CrashCommand extends AbstractDhCommand
 						}))
 				.then(literal("decode")
 						.executes(c -> {
+							
+							#if MC_VER <= MC_26_3_0
+							#else
+							if (!this.isPlayerSource(c.getSource()))
+							{
+								return 0;
+							}
+							#endif
+							
 							assert SharedApi.tryGetDhServerWorld() != null;
 							
 							ServerPlayerState serverPlayerState = SharedApi.tryGetDhServerWorld().getServerPlayerStateManager()
