@@ -1,8 +1,7 @@
 package com.seibel.distanthorizons.core.api.internal.chunkUpdating;
 
+import com.seibel.distanthorizons.core.api.internal.SharedApi;
 import com.seibel.distanthorizons.core.pos.DhChunkPos;
-import com.seibel.distanthorizons.core.pos.DhChunkPosMutable;
-import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
@@ -15,32 +14,28 @@ public class ChunkPosQueue
 	private final PriorityBlockingQueue<DhChunkPos> furthestQueue;
 	private final ConcurrentHashMap<DhChunkPos, ChunkUpdateData> updateDataByChunkPos;
 	
-	// defaulting to 0,0 is fine since it'll be updated once we start adding items
-	private final DhChunkPosMutable centerChunkPos = new DhChunkPosMutable(0, 0);
-	private final DhChunkPosMutable compareChunkPos = new DhChunkPosMutable(0, 0);
+	private DhChunkPos center;
 	
 	
 	
 	//=============//
 	// constructor //
 	//=============//
-	//region
 	
 	public ChunkPosQueue()
 	{
-		this.closestQueue = new PriorityBlockingQueue<>(500, Comparator.comparingDouble(this::squaredDistanceToCenter));
-		this.furthestQueue = new PriorityBlockingQueue<>(500, Comparator.comparingDouble(this::squaredDistanceToCenter).reversed());
+		this.closestQueue = new PriorityBlockingQueue<>(500, Comparator.comparingDouble(pos -> pos.squaredDistance(this.center)));
+		this.furthestQueue = new PriorityBlockingQueue<>(500, Comparator.comparingDouble(pos -> ((DhChunkPos)pos).squaredDistance(this.center)).reversed());
 		this.updateDataByChunkPos = new ConcurrentHashMap<>();
+		// defaulting to 0,0 is fine since it'll be updated once we start adding items 
+		this.center = new DhChunkPos(0, 0);
 	}
-	
-	//endregion
 	
 	
 	
 	//==============//
 	// list methods //
 	//==============//
-	//region
 	
 	public boolean contains(DhChunkPos pos) { return this.updateDataByChunkPos.containsKey(pos); }
 	
@@ -67,37 +62,25 @@ public class ChunkPosQueue
 	
 	public boolean isEmpty() { return this.updateDataByChunkPos.isEmpty(); }
 	
-	//endregion
-	
 	
 	
 	//==================//
 	// position methods //
 	//==================//
-	//region
 	
-	// synchronized to prevent the possibility of compareChunkPos being used by two threads at once 
-	public synchronized void setCenterChunkPos(DhBlockPosMutable newCenterBlockPos)
+	public void setCenter(DhChunkPos newCenter)
 	{
-		// pooled object to prevent frequent allocations
-		this.compareChunkPos.set(newCenterBlockPos);
-		
 		// if the rebuild time takes too long 
 		// (in James' testing a queue of 500 items only took around 0.1 milliseconds)
 		// this equation could be changed to only update after moving 2 or 4 chunks from the center
-		if (this.compareChunkPos.equals(this.centerChunkPos))
+		if (newCenter.equals(this.center))
 		{
 			return;
 		}
 		
-		this.centerChunkPos.set(this.compareChunkPos);
+		this.center = newCenter;
 		
 		// rebuild the priority queues to match the new center
-		this.rebuildPriorityQueues();
-	}
-	
-	private void rebuildPriorityQueues()
-	{
 		this.closestQueue.clear();
 		this.furthestQueue.clear();
 		for (DhChunkPos pos : this.updateDataByChunkPos.keySet())
@@ -123,7 +106,6 @@ public class ChunkPosQueue
 		this.furthestQueue.remove(closest);
 		return this.updateDataByChunkPos.remove(closest);
 	}
-	
 	@Nullable
 	public ChunkUpdateData popFurthest()
 	{
@@ -141,35 +123,5 @@ public class ChunkPosQueue
 		this.closestQueue.remove(furthest);
 		return this.updateDataByChunkPos.remove(furthest);
 	}
-	
-	@Nullable
-	public ChunkUpdateData peekClosest()
-	{
-		DhChunkPos closest = this.closestQueue.peek();
-		if (closest == null)
-		{
-			return null;
-		}
-		return this.updateDataByChunkPos.get(closest);
-	}
-	
-	//endregion
-	
-	
-	
-	//================//
-	// helper methods //
-	//================//
-	//region
-	
-	private double squaredDistanceToCenter(DhChunkPos pos)
-	{
-		return pos.squaredDistance(this.centerChunkPos);
-	}
-	
-	//endregion
-	
-	
-	
 }
 		

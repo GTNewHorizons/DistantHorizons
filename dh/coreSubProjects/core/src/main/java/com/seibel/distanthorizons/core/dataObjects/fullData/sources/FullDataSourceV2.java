@@ -1132,7 +1132,7 @@ public class FullDataSourceV2
 				
 				
 				// world compression //
-				byte worldCompressionMode = inputDataSource.columnWorldCompressionMode.getByte(inputIndex);
+				byte worldCompressionMode = inputDataSource.columnWorldCompressionMode.getByte(recipientIndex);
 				this.columnWorldCompressionMode.set(recipientIndex, worldCompressionMode);
 				
 				

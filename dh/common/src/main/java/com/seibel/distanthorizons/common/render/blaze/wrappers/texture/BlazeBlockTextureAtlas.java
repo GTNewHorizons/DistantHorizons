@@ -24,13 +24,13 @@ public class BlazeBlockTextureAtlas {}
 
 #else
 
-import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiBlockTextureAtlas;
-import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
-import com.seibel.distanthorizons.core.render.DhBlockTextureAtlasUploadHandler;
+import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockTextureRegistry;
+import com.seibel.distanthorizons.core.render.AbstractBlockTextureAtlas;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListPool;
 import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 import com.seibel.distanthorizons.coreapi.util.TextureUtil;
+import org.lwjgl.opengl.GL32;
 
 import java.nio.ByteBuffer;
 
@@ -39,15 +39,15 @@ import java.nio.ByteBuffer;
  *
  * Blaze3D doesn't support array textures yet, so unlike the OpenGL atlas
  * the tiles are packed into a 2D grid texture
- * with {@link DhBlockTextureAtlasUploadHandler#TILES_PER_ROW} tiles per row,
+ * with {@link BlazeBlockTextureAtlas#TILES_PER_ROW} tiles per row,
  * growing downward as more tiles are registered.
  * The fragment shader locates a tile via its id and the texture's size,
  * so no extra uniforms are needed.
  *
- * @see BlockRenderRegistry
+ * @see BlockTextureRegistry
  * @see com.seibel.distanthorizons.common.render.openGl.terrain.GlBlockTextureAtlas
  */
-public class BlazeBlockTextureAtlas implements IDhApiBlockTextureAtlas
+public class BlazeBlockTextureAtlas extends AbstractBlockTextureAtlas
 {
 	public static final BlazeBlockTextureAtlas INSTANCE = new BlazeBlockTextureAtlas();
 	
@@ -74,7 +74,7 @@ public class BlazeBlockTextureAtlas implements IDhApiBlockTextureAtlas
 	//region
 	
 	@Override 
-	public void tryCreateOrResize(int width, int height) { this.textureWrapper.tryCreateOrResize(width, height); }
+	protected void tryCreateOrResize(int width, int height) { this.textureWrapper.tryCreateOrResize(width, height); }
 	
 	public BlazeTextureWrapper getTextureWrapper() { return this.textureWrapper; }
 	
@@ -88,10 +88,10 @@ public class BlazeBlockTextureAtlas implements IDhApiBlockTextureAtlas
 	//region
 	
 	@Override
-	public void beforeWriteToTexture() { /* no setup required */ }
+	protected void beforeWriteToTexture() { /* no setup required */ }
 	
 	@Override
-	public void writeToTexture(ByteBuffer pixelBuffer, int destinationX, int destinationY, int tileWidth, int tileHeight)
+	protected void writeToTexture(ByteBuffer pixelBuffer, int destinationX, int destinationY, int tileWidth, int tileHeight)
 	{
 		if (tileWidth != tileHeight)
 		{
@@ -172,7 +172,7 @@ public class BlazeBlockTextureAtlas implements IDhApiBlockTextureAtlas
 	}
 	
 	@Override
-	public void afterWriteToTexture() { /* no cleanup required */ }
+	protected void afterWriteToTexture() { /* no cleanup required */ }
 	
 	//endregion
 	

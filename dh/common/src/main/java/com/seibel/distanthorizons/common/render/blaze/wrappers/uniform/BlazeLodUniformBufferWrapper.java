@@ -6,7 +6,8 @@ public class BlazeLodUniformBufferWrapper {}
 #else
 
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
-import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
+import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
+import com.seibel.distanthorizons.core.util.math.DhVec3f;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainContainerUniformBufferWrapper;
 
 public class BlazeLodUniformBufferWrapper extends BlazeUniformBufferWrapper implements IDhApiTerrainContainerUniformBufferWrapper
@@ -40,14 +41,14 @@ public class BlazeLodUniformBufferWrapper extends BlazeUniformBufferWrapper impl
 			return;
 		}
 		
-		DhApiVec3i minCornerBlockPos = apiBufferContainer.getMinCornerBlockPos();
+		LodBufferContainer bufferContainer = (LodBufferContainer)apiBufferContainer;
 		
 		// upload data //
 		this
 			.putVec3i(
-				minCornerBlockPos.x,
-				minCornerBlockPos.y,
-				minCornerBlockPos.z) // uModelOffset
+				bufferContainer.minCornerBlockPos.getX(), 
+				bufferContainer.minCornerBlockPos.getY(), 
+				bufferContainer.minCornerBlockPos.getZ()) // uModelOffset
 			.finishAndUpload();
 		
 		this.uploaded = true;

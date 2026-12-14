@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,6 +23,11 @@ import cpw.mods.fml.common.eventhandler.EventBus;
 @Mixin(EntityRenderer.class)
 public abstract class MixinEntityRenderer 
 {
+	@Unique
+	private static final IRpleAccessor RPLE_ACCESSOR = ModAccessorInjector.INSTANCE.get(IRpleAccessor.class);
+	
+	
+	
 	//=====//
 	// fog //
 	//=====//
@@ -68,13 +74,9 @@ public abstract class MixinEntityRenderer
 	@Inject(method = "updateCameraAndRender", at = @At("HEAD"))
 	private void updateLightmap(float partialTicks, CallbackInfo ci)
 	{
-		// Not cached in a static: EntityRenderer is created before FMLInitializationEvent
-		// binds the accessor, so a static would stay null and the RPLE lightmap
-		// handed to the LOD shader would never be filled (black LODs).
-		IRpleAccessor rpleAccessor = ModAccessorInjector.INSTANCE.get(IRpleAccessor.class);
-		if (rpleAccessor != null)
+		if (RPLE_ACCESSOR != null)
 		{
-			rpleAccessor.updateLightmap();
+			RPLE_ACCESSOR.updateLightmap();
 		}
 	}
 	

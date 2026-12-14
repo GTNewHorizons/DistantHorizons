@@ -12,8 +12,6 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.block.BlockRotatedPillar;
 import net.minecraft.block.*;
 import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraft.client.renderer.BlockModelShapes;
-import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.color.BlockColors;
 import net.minecraft.util.math.BlockPos;
 #else
@@ -32,9 +30,6 @@ import net.minecraft.util.RandomSource;
 
 #if MC_VER < MC_1_21_5
 import net.minecraft.client.renderer.block.model.BakedQuad;
-#if MC_VER > MC_1_12_2
-import net.minecraft.client.resources.model.BakedModel;
-#endif
 #elif MC_VER <= MC_1_21_11
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -88,15 +83,6 @@ public class QuadWrapper
 	#else
 	public static List<BakedQuad> getQuadsForDirection(BlockState blockState, @Nullable EDhDirection dhDirection) throws Exception
 	#endif
-	{ return getQuadsForDirection(blockState, dhDirection, null); }
-	
-	/** Quads whose model turns ambient occlusion off are also added to quadsWithoutAmbientOcclusion */
-	@Nullable
-	#if MC_VER <= MC_1_12_2
-	public static List<BakedQuad> getQuadsForDirection(IBlockState blockState, @Nullable EDhDirection dhDirection, @Nullable Set<BakedQuad> quadsWithoutAmbientOcclusion) throws Exception
-	#else
-	public static List<BakedQuad> getQuadsForDirection(BlockState blockState, @Nullable EDhDirection dhDirection, @Nullable Set<BakedQuad> quadsWithoutAmbientOcclusion) throws Exception
-	#endif
 	{
 		GETTER_LOCK.lock();
 		try
@@ -118,33 +104,15 @@ public class QuadWrapper
 			
 			#if MC_VER <= MC_1_12_2
 			try {
-				BlockModelShapes modelShapes = MC.getBlockRendererDispatcher().getBlockModelShapes();
-				IBakedModel model = modelShapes.getModelForState(blockState);
-				// tile entity blocks only have the missing model
-				if (model == modelShapes.getModelManager().getMissingModel())
-				{
-					quads = Collections.emptyList();
-				}
-				else
-				{
-					quads = model.getQuads(blockState, direction, RANDOM.nextLong());
-					if (quadsWithoutAmbientOcclusion != null && !model.isAmbientOcclusion(blockState))
-					{
-						quadsWithoutAmbientOcclusion.addAll(quads);
-					}
-				}
+				quads = MC.getBlockRendererDispatcher().getModelForState(blockState).getQuads(blockState, direction, RANDOM.nextLong());
 			}
 			catch (Exception e)
 			{
 				quads = Collections.emptyList();
 			}
 			#elif MC_VER < MC_1_21_5
-			BakedModel model = MC.getModelManager().getBlockModelShaper().getBlockModel(blockState);
-			quads = model.getQuads(blockState, direction, RANDOM);
-			if (quadsWithoutAmbientOcclusion != null && !model.useAmbientOcclusion())
-			{
-				quadsWithoutAmbientOcclusion.addAll(quads);
-			}
+			quads = MC.getModelManager().getBlockModelShaper().
+				getBlockModel(blockState).getQuads(blockState, direction, RANDOM);
 			#elif MC_VER <= MC_1_21_11
 			List<BlockModelPart> blockModelPartList = MC.getModelManager().getBlockModelShaper().
 				getBlockModel(blockState).collectParts(RANDOM);
@@ -155,12 +123,7 @@ public class QuadWrapper
 				for (int i = 0; i < blockModelPartList.size(); i++)
 				{
 					// if direction is null this will return the unculled quads
-					List<BakedQuad> partQuads = blockModelPartList.get(i).getQuads(direction);
-					quads.addAll(partQuads);
-					if (quadsWithoutAmbientOcclusion != null && !blockModelPartList.get(i).useAmbientOcclusion())
-					{
-						quadsWithoutAmbientOcclusion.addAll(partQuads);
-					}
+					quads.addAll(blockModelPartList.get(i).getQuads(direction));
 				}
 			}
 			#else
@@ -174,12 +137,7 @@ public class QuadWrapper
 			for (int i = 0; i < blockModelPartList.size(); i++)
 			{
 				// if direction is null this will return the unculled quads
-				List<BakedQuad> partQuads = blockModelPartList.get(i).getQuads(direction);
-				quads.addAll(partQuads);
-				if (quadsWithoutAmbientOcclusion != null && !blockModelPartList.get(i).useAmbientOcclusion())
-				{
-					quadsWithoutAmbientOcclusion.addAll(partQuads);
-				}
+				quads.addAll(blockModelPartList.get(i).getQuads(direction));
 			}
 			#endif
 			

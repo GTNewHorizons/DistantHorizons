@@ -41,11 +41,8 @@ public final class ThreadWorldGenParams
 	public StructureCheck structCheck;
 	#endif
 	
-	/**
-	 * used for some older MC versions,
-	 * not static so it doesn't keep the last generated level in memory after it's been closed
-	 */
-	private final GlobalWorldGenParams globalParams;
+	// used for some older MC versions
+	private static GlobalWorldGenParams previousGlobalWorldGenParams = null;
 	
 	
 	
@@ -69,7 +66,7 @@ public final class ThreadWorldGenParams
 	
 	private ThreadWorldGenParams(GlobalWorldGenParams param)
 	{
-		this.globalParams = param;
+		previousGlobalWorldGenParams = param;
 		
 		this.level = param.mcServerLevel;
 		
@@ -105,7 +102,10 @@ public final class ThreadWorldGenParams
 	#elif MC_VER < MC_1_19_2
 	public void recreateStructureCheck()
 	{
-		this.structCheck = this.createStructureCheck(this.globalParams);
+		if (previousGlobalWorldGenParams != null)
+		{
+			this.structCheck = this.createStructureCheck(previousGlobalWorldGenParams);
+		}
 	}
 	private StructureCheck createStructureCheck(GlobalWorldGenParams param)
 	{

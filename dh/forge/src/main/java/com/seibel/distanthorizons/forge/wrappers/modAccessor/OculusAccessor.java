@@ -81,16 +81,10 @@ public class OculusAccessor implements IIrisAccessor
 		return false;
 	}
 	
-	@Override 
-	public boolean supportsMultiBackend()
-	{
-		// only supported in Iris MC 26.3+
-		return false;
-	}
-	
 	@Override
-	public int getFramebufferDepthTextureId(Object framebuffer) { return -1; }
-	
-	
+	public int getFramebufferDepthTextureId(Object framebuffer)
+	{
+		return -1;
+	}
 	
 }
