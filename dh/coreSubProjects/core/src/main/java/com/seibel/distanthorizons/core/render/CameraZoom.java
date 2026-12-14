@@ -1,5 +1,6 @@
 package com.seibel.distanthorizons.core.render;
 
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.objects.math.DhApiMat4f;
 import com.seibel.distanthorizons.core.api.internal.rendering.DhRenderState;
 import com.seibel.distanthorizons.core.config.Config;
@@ -7,6 +8,7 @@ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.util.math.DhMat4f;
 import com.seibel.distanthorizons.core.util.math.DhVec3f;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
+import com.seibel.distanthorizons.core.wrapperInterfaces.world.IClientLevelWrapper;
 import com.seibel.distanthorizons.coreapi.util.MathUtil;
 
 /**
@@ -52,6 +54,15 @@ public class CameraZoom
 	/** the camera's look direction projected onto the XZ plane, normalized */
 	public double lookDirectionZ;
 	
+	/** how far along the look direction the zoomed camera can see the level */
+	public double maxViewDistanceInBlocks;
+
+	/** where the crosshair hits the LODs */
+	public double crosshairTargetBlockPosX;
+	/** where the crosshair hits the LODs */
+	public double crosshairTargetBlockPosZ;
+	public boolean hasCrosshairTarget = false;
+	
 	
 	
 	//==============//
@@ -59,13 +70,20 @@ public class CameraZoom
 	//==============//
 	//region
 	
-	private static CameraZoom createNotZoomed() { return new CameraZoom(NOT_ZOOMED_MAGNIFICATION, 0.0, 0.0, 0.0); }
-	private CameraZoom(double magnification, double coneTanHalfAngle, double lookDirectionX, double lookDirectionZ)
+	private static CameraZoom createNotZoomed() { return new CameraZoom(NOT_ZOOMED_MAGNIFICATION, 0.0, 0.0, 0.0, 0.0); }
+	public CameraZoom copy()
+	{
+		CameraZoom copy = CameraZoom.createNotZoomed();
+		copy.set(this);
+		return copy;
+	}
+	private CameraZoom(double magnification, double coneTanHalfAngle, double lookDirectionX, double lookDirectionZ, double maxViewDistanceInBlocks)
 	{
 		this.magnification = magnification;
 		this.coneTanHalfAngle = coneTanHalfAngle;
 		this.lookDirectionX = lookDirectionX;
 		this.lookDirectionZ = lookDirectionZ;
+		this.maxViewDistanceInBlocks = maxViewDistanceInBlocks;
 	}
 	
 	//endregion
@@ -159,19 +177,77 @@ public class CameraZoom
 				+ MathUtil.pow2(projectionMatrix.m02));
 		double coneTanHalfAngle = (1.0 / projectionXScale) * ZOOM_CONE_PADDING_MULTIPLIER;
 		
+		IClientLevelWrapper clientLevelWrapper = renderState.clientLevelWrapper;
+		if (clientLevelWrapper == null)
+		{
+			// no level is loaded
+			this.set(CameraZoom.NOT_ZOOMED);
+			return;
+		}
+		int levelMinY = clientLevelWrapper.getMinHeight();
+		int levelMaxY = levelMinY + clientLevelWrapper.getMaxHeight();
+		double cameraY = MC_RENDER.getCameraExactPosition().y;
+
+		double lookPitchInRadians = Math.atan2(lookAtVector.y, lookLengthXZ);
+		double halfVerticalFovInRadians = Math.atan(1.0 / projectionYScale);
+		double topEdgePitchInRadians = lookPitchInRadians + halfVerticalFovInRadians;
+		double bottomEdgePitchInRadians = lookPitchInRadians - halfVerticalFovInRadians;
+
+		double maxViewDistanceInBlocks = Double.MAX_VALUE;
+		if (topEdgePitchInRadians < 0.0)
+		{
+			// the top of the view hits the level's floor
+			maxViewDistanceInBlocks = (cameraY - levelMinY) / Math.tan(-topEdgePitchInRadians);
+		}
+		else if (bottomEdgePitchInRadians > 0.0)
+		{
+			// the bottom of the view passes the level's ceiling
+			maxViewDistanceInBlocks = (levelMaxY - cameraY) / Math.tan(bottomEdgePitchInRadians);
+		}
+
 		
 		this.set(
 			magnification, coneTanHalfAngle,
-			lookAtVector.x / lookLengthXZ, lookAtVector.z / lookLengthXZ);
+			lookAtVector.x / lookLengthXZ, lookAtVector.z / lookLengthXZ,
+			maxViewDistanceInBlocks);
 	}
 	
-	private void set(CameraZoom that) { this.set(that.magnification, that.coneTanHalfAngle, that.lookDirectionX, that.lookDirectionZ); }
-	private void set(double magnification, double coneTanHalfAngle, double lookDirectionX, double lookDirectionZ)
+	private void set(CameraZoom that)
+	{
+		this.set(that.magnification, that.coneTanHalfAngle, that.lookDirectionX, that.lookDirectionZ, that.maxViewDistanceInBlocks);
+		this.crosshairTargetBlockPosX = that.crosshairTargetBlockPosX;
+		this.crosshairTargetBlockPosZ = that.crosshairTargetBlockPosZ;
+		this.hasCrosshairTarget = that.hasCrosshairTarget;
+	}
+	private void set(double magnification, double coneTanHalfAngle, double lookDirectionX, double lookDirectionZ, double maxViewDistanceInBlocks)
 	{
 		this.magnification = magnification;
 		this.coneTanHalfAngle = coneTanHalfAngle;
 		this.lookDirectionX = lookDirectionX;
 		this.lookDirectionZ = lookDirectionZ;
+		this.maxViewDistanceInBlocks = maxViewDistanceInBlocks;
+	}
+	
+	/** Sets the crosshair target from DH's depth at the center of the screen */
+	public void setCrosshairTarget(float centerDepth, RenderParam renderParams)
+	{
+		// nothing is drawn at the crosshair
+		if (centerDepth == renderParams.renderDefinition.getDepthDirection().farDepth)
+		{
+			this.hasCrosshairTarget = false;
+			return;
+		}
+		
+		// the screen center is at 0, 0
+		float ndcZ = (renderParams.renderDefinition.getDepthRange() == EDhApiDepthRange.ZERO_TO_POS_ONE) ? centerDepth : (centerDepth * 2.0f) - 1.0f;
+		DhApiMat4f inverseMvmProjectionMatrix = renderParams.dhInverseMvmProjectionMatrix;
+		float cameraOffsetX = (inverseMvmProjectionMatrix.m02 * ndcZ) + inverseMvmProjectionMatrix.m03;
+		float cameraOffsetZ = (inverseMvmProjectionMatrix.m22 * ndcZ) + inverseMvmProjectionMatrix.m23;
+		float cameraOffsetW = (inverseMvmProjectionMatrix.m32 * ndcZ) + inverseMvmProjectionMatrix.m33;
+		
+		this.crosshairTargetBlockPosX = renderParams.exactCameraPosition.x + (cameraOffsetX / cameraOffsetW);
+		this.crosshairTargetBlockPosZ = renderParams.exactCameraPosition.z + (cameraOffsetZ / cameraOffsetW);
+		this.hasCrosshairTarget = true;
 	}
 	
 	//endregion
@@ -201,9 +277,27 @@ public class CameraZoom
 			return false;
 		}
 		
+		if (distanceAlongLook - circleRadius > this.maxViewDistanceInBlocks)
+		{
+			// past where the camera can see the level
+			return false;
+		}
+
 		// 2D cross product, how far the circle's center is from the camera's look line
 		double distanceAcrossLook = Math.abs((offsetX * this.lookDirectionZ) - (offsetZ * this.lookDirectionX));
 		return distanceAcrossLook <= (distanceAlongLook * this.coneTanHalfAngle) + circleRadius;
+	}
+	
+	/** Returns the horizontal angle in radians between the look direction and the nearest edge of the given circle. */
+	public double getAngleFromLookDirection(double originX, double originZ, double circleCenterX, double circleCenterZ, double circleRadius)
+	{
+		double offsetX = circleCenterX - originX;
+		double offsetZ = circleCenterZ - originZ;
+		
+		double distanceAlongLook = (offsetX * this.lookDirectionX) + (offsetZ * this.lookDirectionZ);
+		// circles the look line passes through are at 0
+		double distanceAcrossLook = Math.max(0.0, Math.abs((offsetX * this.lookDirectionZ) - (offsetZ * this.lookDirectionX)) - circleRadius);
+		return Math.atan2(distanceAcrossLook, distanceAlongLook);
 	}
 	
 	//endregion

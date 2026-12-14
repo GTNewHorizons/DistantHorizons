@@ -174,7 +174,7 @@ public class RenderThreadTaskHandler
 				{
 					AVERAGE_NANO_RUN_TIME_BY_TASK_NAME.put(runnable.name, new RollingAverage(1_000));
 				}
-				AVERAGE_NANO_RUN_TIME_BY_TASK_NAME.get(runnable.name).add(totalLoopNano);
+				AVERAGE_NANO_RUN_TIME_BY_TASK_NAME.get(runnable.name).add(taskNano);
 				
 				COMPLETED_TASK_COUNTER.increment();
 			}

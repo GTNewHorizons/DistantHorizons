@@ -18,6 +18,8 @@ public class QuadTreeTickNodeHolder
 {
 	/** Nodes that should be pulled in from the disk */
 	private final HashSet<LodRenderSection> sectionsToLoad = new HashSet<>();
+	/** sections that need loading but are waiting on their parent */
+	private int waitingForParentCount = 0;
 	
 	private final HashSet<QuadNode<LodRenderSection>> presentNodes = new HashSet<>();
 	
@@ -44,6 +46,7 @@ public class QuadTreeTickNodeHolder
 	public void clear()
 	{
 		this.sectionsToLoad.clear();
+		this.waitingForParentCount = 0;
 		
 		this.presentNodes.clear();
 		
@@ -56,6 +59,8 @@ public class QuadTreeTickNodeHolder
 	// loading
 	public void addLoadSection(LodRenderSection section) { this.sectionsToLoad.add(section); }
 	public HashSet<LodRenderSection> getLoadSections() { return this.sectionsToLoad; }
+	public void incrementWaitingForParentCount() { this.waitingForParentCount++; }
+	public int getWaitingForParentCount() { return this.waitingForParentCount; }
 	
 	
 	// enable

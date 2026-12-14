@@ -74,11 +74,6 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	
 	private static final DebugWireframeHandler DEBUG_RENDERER = SingletonInjector.INSTANCE.get(DebugWireframeHandler.class);
 	
-	/**
-	 * How long the retrieval queue thread will sleep once it runs out of work 
-	 * before checking again for new tasks.
-	 */
-	private static final long QUEUE_THREAD_IDLE_WAIT_MS = 100L;
 	
 	
 	public final int blockRenderDistanceDiameter;
@@ -143,6 +138,10 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	
 	private long lastRegenTaskCountQueryMs = 0L;
 	private long cachedRegenTaskCount = 0L;
+	/** render loads finished as of the last tick */
+	private int lastCompletedRenderLoadCount = 0;
+	/** render loads held back this tick, world gen waits on them */
+	private int waitingRenderLoadCount = 0;
 	
 	private final ArrayList<LodRenderSection> debugNodeList = new ArrayList<>();
 	/** cached to prevent re-allocating each tick */
@@ -218,6 +217,8 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		}
 	}
 	
+	public int getWaitingRenderLoadCount() { return this.waitingRenderLoadCount; }
+
 	//endregion property getters
 	
 	
@@ -314,6 +315,9 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		//=======================//
 		//region
 		
+		// reloading is for sections that have been loaded once already
+		this.reloadQueuedSections();
+		
 		// walk through each root node
 		LongIterator rootPosIterator = this.rootNodePosIterator();
 		while (rootPosIterator.hasNext())
@@ -355,9 +359,6 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 				node.value.queuedMissingSectionsForRetrieval = false;
 			}
 		}
-		
-		// reloading is for sections that have been loaded once already
-		this.reloadQueuedSections();
 		
 		// loading is for sections that haven't rendered yet
 		this.loadQueuedSections(playerPos, this.tickNodeHolder.getLoadSections());
@@ -476,7 +477,7 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		//region
 		
 		// queue full data retrieval (world gen) requests if needed
-		if (threadPoolCanAcceptWorldGenTasks()
+		if (this.threadPoolCanAcceptWorldGenTasks()
 			&& this.fullDataSourceProvider.canQueueRetrievalNow()
 			&& !this.queueThreadRunningRef.get())
 		{
@@ -530,13 +531,11 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 						if (!somethingQueued)
 						{
 							// there's work in the queue, but we weren't able to
-							// queue any of it this loop (generator queue is probably full)
-							// wait a moment then try again
-							try
-							{
-								Thread.sleep(QUEUE_THREAD_IDLE_WAIT_MS);
-							}
-							catch (InterruptedException e) { break; }
+							// queue any of it this loop (generator queue is probably full).
+							// Stop here so the next tick restarts this thread with a new snapshot of the world gen nodes,
+							// otherwise sections that become renderable while the queue stays busy
+							// are never checked for missing generation and stay as holes.
+							break;
 						}
 					}
 				}
@@ -607,17 +606,33 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		//===============================//
 		//region
 		
-		// load every node for rendering
-		if (!renderSection.gpuUploadInProgress()
-			&& !renderSection.gpuUploadComplete())
-		{
-			this.tickNodeHolder.addLoadSection(renderSection);
-		}
-		
-		
 		byte expectedDetailLevel = this.calcExpectedDetailLevel(playerPos, quadNode.sectionPos);
 		expectedDetailLevel = (byte) Math.min(expectedDetailLevel, this.minRootRenderDetailLevel);
 		expectedDetailLevel += DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL;
+		
+		// roots with too low detail are never drawn
+		boolean rootDetailTooLow = (quadNode == rootNode)
+			&& DhSectionPos.getDetailLevel(quadNode.sectionPos) > expectedDetailLevel;
+		
+		// parents load first, except skipped roots
+		boolean waitingForParent = (parentNode != null)
+			&& (parentNode != rootNode)
+			&& !parentNode.value.canRender();
+		
+		if (!rootDetailTooLow
+			&& !renderSection.gpuUploadInProgress()
+			&& !renderSection.gpuUploadComplete())
+		{
+			if (waitingForParent)
+			{
+				this.tickNodeHolder.incrementWaitingForParentCount();
+			}
+			else
+			{
+				this.tickNodeHolder.addLoadSection(renderSection);
+			}
+		}
+		
 		
 		if (DhSectionPos.getDetailLevel(quadNode.sectionPos) > expectedDetailLevel)
 		{
@@ -800,18 +815,18 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 			LodRenderSection renderSection = this.tryGetValue(pos);
 			if (renderSection != null)
 			{
-				// the section only needs to be updated if a buffer is currently present 
-				if (renderSection.gpuUploadComplete())
+				if (renderSection.gpuUploadInProgress())
 				{
-					if (renderSection.gpuUploadInProgress()
-						|| !renderSection.uploadRenderDataToGpuAsync())
-					{
-						// if a section is already loading or failed to start upload
-						// we need to wait to trigger it again
-						// if we don't trigger it again the LOD will be out of date
-						// and may be invisible/missing
-						positionsToRequeue.add(pos);
-					}
+					// if a section is already loading
+					// we need to wait to trigger it again
+					// if we don't trigger it again the LOD will be out of date
+					// and may be invisible/missing
+					positionsToRequeue.add(pos);
+				}
+				else if (renderSection.canRender())
+				{
+					// the walk loads it again after first time loads
+					renderSection.renderDataDirty = true;
 				}
 			}
 		}
@@ -819,32 +834,108 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	}
 	private void loadQueuedSections(DhBlockPos2D playerPos, HashSet<LodRenderSection> nodesNeedingLoading)
 	{
+		PriorityTaskPicker.Executor executor = ThreadPoolUtil.getRenderLoadingExecutor();
+		if (executor == null)
+		{
+			return;
+		}
+		
+		// the zoom can change during the sort
+		CameraZoom zoom = CameraZoom.INSTANCE.copy();
+		boolean zoomedIn = (zoom.magnification > CameraZoom.NOT_ZOOMED_MAGNIFICATION);
+		
 		ArrayList<LodRenderSection> loadSectionList = new ArrayList<>(nodesNeedingLoading);
 		loadSectionList.sort((LodRenderSection a, LodRenderSection b) ->
 		{
-			// lower-detail LODs first
-			byte aDetailLevel = DhSectionPos.getDetailLevel(a.pos);
-			byte bDetailLevel = DhSectionPos.getDetailLevel(b.pos);
-			if (aDetailLevel != bDetailLevel)
+			// first time loads before reloads
+			boolean aIsReload = a.canRender();
+			boolean bIsReload = b.canRender();
+			if (aIsReload != bIsReload)
 			{
-				return Byte.compare(bDetailLevel, aDetailLevel); // larger numbers first
+				return aIsReload ? 1 : -1;
 			}
 			
-			// closer LODs first
-			int aDist = DhSectionPos.getManhattanBlockDistance(a.pos, playerPos);
-			int bDist = DhSectionPos.getManhattanBlockDistance(b.pos, playerPos);
-			return Integer.compare(aDist, bDist); // smaller numbers first
+			// fill the world with the lowest detail LODs first
+			boolean aFillsWorld = (DhSectionPos.getDetailLevel(a.pos) >= this.treeRootDetailLevel - 1);
+			boolean bFillsWorld = (DhSectionPos.getDetailLevel(b.pos) >= this.treeRootDetailLevel - 1);
+			if (aFillsWorld != bFillsWorld)
+			{
+				return aFillsWorld ? -1 : 1;
+			}
+			
+			int aCenterBlockPosX = DhSectionPos.getCenterBlockPosX(a.pos);
+			int aCenterBlockPosZ = DhSectionPos.getCenterBlockPosZ(a.pos);
+			int bCenterBlockPosX = DhSectionPos.getCenterBlockPosX(b.pos);
+			int bCenterBlockPosZ = DhSectionPos.getCenterBlockPosZ(b.pos);
+			long aParentSectionPos = DhSectionPos.getParentPos(a.pos);
+			long bParentSectionPos = DhSectionPos.getParentPos(b.pos);
+			
+			if (zoomedIn)
+			{
+				// zoom cone LODs first
+				double aBlockRadius = DhSectionPos.getBlockWidth(a.pos) * (Math.sqrt(2.0) / 2.0);
+				double bBlockRadius = DhSectionPos.getBlockWidth(b.pos) * (Math.sqrt(2.0) / 2.0);
+				boolean aInZoom = zoom.coneIntersectsCircle(playerPos.x, playerPos.z, aCenterBlockPosX, aCenterBlockPosZ, aBlockRadius);
+				boolean bInZoom = zoom.coneIntersectsCircle(playerPos.x, playerPos.z, bCenterBlockPosX, bCenterBlockPosZ, bBlockRadius);
+				if (aInZoom != bInZoom)
+				{
+					return aInZoom ? -1 : 1;
+				}
+				
+				if (aInZoom && zoom.hasCrosshairTarget)
+				{
+					// nearest the crosshair target first
+					int aTargetBlockDistance = DhSectionPos.getChebyshevSignedBlockDistance(aParentSectionPos, (int) zoom.crosshairTargetBlockPosX, (int) zoom.crosshairTargetBlockPosZ);
+					int bTargetBlockDistance = DhSectionPos.getChebyshevSignedBlockDistance(bParentSectionPos, (int) zoom.crosshairTargetBlockPosX, (int) zoom.crosshairTargetBlockPosZ);
+					if (aTargetBlockDistance != bTargetBlockDistance)
+					{
+						return Integer.compare(aTargetBlockDistance, bTargetBlockDistance);
+					}
+				}
+				else if (aInZoom)
+				{
+					// nearest the screen center first
+					double aAngle = zoom.getAngleFromLookDirection(playerPos.x, playerPos.z, aCenterBlockPosX, aCenterBlockPosZ, aBlockRadius);
+					double bAngle = zoom.getAngleFromLookDirection(playerPos.x, playerPos.z, bCenterBlockPosX, bCenterBlockPosZ, bBlockRadius);
+					if (aAngle != bAngle)
+					{
+						return Double.compare(aAngle, bAngle);
+					}
+				}
+			}
+			
+			// closer parents first so siblings load together
+			int aParentBlockDistance = DhSectionPos.getChebyshevSignedBlockDistance(aParentSectionPos, playerPos);
+			int bParentBlockDistance = DhSectionPos.getChebyshevSignedBlockDistance(bParentSectionPos, playerPos);
+			if (aParentBlockDistance != bParentBlockDistance)
+			{
+				return Integer.compare(aParentBlockDistance, bParentBlockDistance);
+			}
+			
+			double aBlockDistance = playerPos.dist(aCenterBlockPosX, aCenterBlockPosZ);
+			double bBlockDistance = playerPos.dist(bCenterBlockPosX, bCenterBlockPosZ);
+			return Double.compare(aBlockDistance, bBlockDistance); // smaller numbers first
 		});
 		
-		for (int i = 0; i < loadSectionList.size(); i++)
+		// only hand out what the threads can start before the next tick
+		int completedCount = executor.getCompletedTaskCount();
+		int maxLoadingCount = executor.getPoolSize() + (completedCount - this.lastCompletedRenderLoadCount);
+		this.lastCompletedRenderLoadCount = completedCount;
+		
+		int loadingCount = executor.getQueueSize() + executor.getRunningTaskCount();
+		int queuedCount = 0;
+		for (int i = 0; i < loadSectionList.size() && loadingCount + queuedCount < maxLoadingCount; i++)
 		{
 			LodRenderSection renderSection = loadSectionList.get(i);
 			if (!renderSection.gpuUploadInProgress() 
-				&& !renderSection.gpuUploadComplete())
+				&& !renderSection.gpuUploadComplete()
+				&& renderSection.uploadRenderDataToGpuAsync())
 			{
-				renderSection.uploadRenderDataToGpuAsync();
+				queuedCount++;
 			}
 		}
+		
+		this.waitingRenderLoadCount = (loadSectionList.size() - queuedCount) + this.tickNodeHolder.getWaitingForParentCount();
 	}
 	
 	//endregion
@@ -885,12 +976,7 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 			long missingPos = this.sortedMissingPosList.get(i);
 			
 			// is this position within acceptable generator range?
-			boolean posInRange = WorldGenUtil.isPosInWorldGenRange(
-				missingPos,
-				Config.Common.WorldGenerator.generationCenterChunkX.get(), Config.Common.WorldGenerator.generationCenterChunkZ.get(),
-				Config.Common.WorldGenerator.generationMaxChunkRadius.get()
-			);
-			if (!posInRange)
+			if (!this.fullDataSourceProvider.isRetrievalAllowed(missingPos))
 			{
 				continue;
 			}
@@ -1042,12 +1128,12 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	 * if the thread pool suddenly become (un)available while we're walking
 	 * through the missing positions.
 	 */
-	private static boolean threadPoolCanAcceptWorldGenTasks()
+	private boolean threadPoolCanAcceptWorldGenTasks()
 	{
 		// don't queue additional world gen requests if the render loader is busy
 		PriorityTaskPicker.Executor renderLoadExecutor = ThreadPoolUtil.getRenderLoadingExecutor();
 		if (renderLoadExecutor == null
-			|| renderLoadExecutor.getQueueSize() >= FullDataUpdatePropagatorV2.getMaxPropagateTaskCount() / 2)
+			|| renderLoadExecutor.getQueueSize() + this.waitingRenderLoadCount >= FullDataUpdatePropagatorV2.getMaxPropagateTaskCount() / 2)
 		{
 			return false;
 		}
@@ -1343,6 +1429,18 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		{
 			long adjacentPos = DhSectionPos.getAdjacentPos(pos, direction);
 			this.sectionsToReload.add(adjacentPos);
+		}
+		
+		// fluid diagonals are only used at the block detail level
+		if (DhSectionPos.getDetailLevel(pos) == DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL)
+		{
+			// diagonal sections use this section's corner for their fluid surfaces
+			long northPos = DhSectionPos.getAdjacentPos(pos, EDhDirection.NORTH);
+			long southPos = DhSectionPos.getAdjacentPos(pos, EDhDirection.SOUTH);
+			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.WEST));
+			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.EAST));
+			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.WEST));
+			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.EAST));
 		}
 	}
 	

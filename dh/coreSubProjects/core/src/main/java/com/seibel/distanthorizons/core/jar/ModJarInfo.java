@@ -60,8 +60,8 @@ public final class ModJarInfo
 			LOGGER.warn("Unable to get the Git information from " + FILE_NAME);
 		}
 		
-		Git_Commit = gitBranch;
-		Git_Branch = gitCommit;
+		Git_Commit = gitCommit;
+		Git_Branch = gitBranch;
 		Build_Source = buildSource;
 	}
 	

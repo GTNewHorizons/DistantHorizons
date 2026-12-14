@@ -169,8 +169,17 @@ public interface IDhApiWorldGenerator extends Closeable, IDhApiOverrideable
 	 *
 	 * After the {@link IDhApiWorldGenerator} has been generated, it should be passed into the
 	 * resultConsumer's {@link Consumer#accept(Object)} method.
-	 * Note: if air blocks aren't included in the {@link IDhApiFullDataSource} with proper lighting, lower detail levels will appear as black/unlit.
+	 * Note: if air blocks aren't included in the {@link IDhApiFullDataSource} with proper lighting,
+	 * lower detail levels will appear as black/unlit. <br><br>
 	 *
+	 * Code to get the block position for a data source's relative X/Z position: <br>
+	 * <code>
+	 * // 16 = a chunk's width in blocks
+	 * // (1 << detailLevel) = a LOD's width in blocks
+	 * int blockX = chunkPosMinX * 16 + (relativeX * (1 << detailLevel)); <br>
+	 * int blockZ = chunkPosMinZ * 16 + (relativeZ * (1 << detailLevel));
+	 * </code>
+	 * 
 	 * @implNote the default implementation of this method throws an {@link UnsupportedOperationException},
 	 * and must be overridden when {@link #getReturnType()} returns {@link EDhApiWorldGeneratorReturnType#API_CHUNKS}.
 	 *

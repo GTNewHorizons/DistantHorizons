@@ -54,7 +54,9 @@ vec3 SharpenFilter(vec3 color, vec2 textureCoord)
 
 void main()
 {
-    vec3 color = texture(uCurrentColorSampler, texCoord).rgb;
+    vec4 sourceColor = texture(uCurrentColorSampler, texCoord);
+    vec3 color = sourceColor.rgb;
     vec3 sharpenedColor = SharpenFilter(color, texCoord);
-    fragColor = vec4(sharpenedColor, 1.0);
+    // alpha is passed through since it may contain LOD coverage (MC 26.4+)
+    fragColor = vec4(sharpenedColor, sourceColor.a);
 }
