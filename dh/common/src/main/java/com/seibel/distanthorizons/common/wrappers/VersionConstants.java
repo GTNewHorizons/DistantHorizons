@@ -104,7 +104,9 @@ public class VersionConstants implements IVersionConstants
 		#elif MC_VER == MC_26_2_0
 			return "26.2";
 		#elif MC_VER == MC_26_3_0
-		return "26.3";
+			return "26.3";
+		#elif MC_VER == MC_26_4_0
+			return "26.4";
 		#else
 			ERROR MC version constant missing
 		#endif
@@ -118,6 +120,17 @@ public class VersionConstants implements IVersionConstants
 		return EDhApiRenderingEngine.OPEN_GL;
 		#else
 		return EDhApiRenderingEngine.BLAZE_3D;
+		#endif
+	}
+	
+	@Override
+	public boolean getOpenGlRenderingEngineSupported()
+	{
+		#if MC_VER <= MC_26_3_0
+		return true;
+		#else
+		// OpenGL is removed in favor of using Blaze3D for use with Vulkan
+		return false;
 		#endif
 	}
 	

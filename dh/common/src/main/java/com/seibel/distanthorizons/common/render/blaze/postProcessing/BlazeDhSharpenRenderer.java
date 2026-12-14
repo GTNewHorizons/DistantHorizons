@@ -26,10 +26,16 @@ public class BlazeDhSharpenRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 #else
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;

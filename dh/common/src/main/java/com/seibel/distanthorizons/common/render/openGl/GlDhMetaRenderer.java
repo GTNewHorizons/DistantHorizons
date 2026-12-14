@@ -135,7 +135,6 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 		
 		if (Config.Client.Advanced.Graphics.Texture.enableTexturedLods.get())
 		{
-			GlBlockTextureAtlas.INSTANCE.uploadPendingTiles();
 			GlBlockTextureAtlas.INSTANCE.bind();
 			DhApiRenderProxy.getDhBlockRatioAtlasTextureGlId = GlBlockTextureAtlas.INSTANCE.getTextureId();
 		}
@@ -427,6 +426,9 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 	@Override
 	public void runRenderPassCleanup(DhApiRenderParam renderParams)
 	{
+		// before the depth clear below
+		GlDhCrosshairDepthReader.INSTANCE.tryRead(this.activeFramebufferId, this.textureWidth, this.textureHeight, renderParams);
+		
 		boolean runningDeferredPass = (renderParams.renderPass == EDhApiRenderPass.TRANSPARENT);
 		if (!runningDeferredPass)
 		{

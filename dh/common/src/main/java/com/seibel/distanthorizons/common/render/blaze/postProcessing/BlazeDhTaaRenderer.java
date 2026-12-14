@@ -26,12 +26,20 @@ public class BlazeDhTaaRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 #else
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 #endif
 
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.seibel.distanthorizons.common.render.blaze.apply.BlazeDhMcCompositeRenderer;
+#endif
+
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.common.render.blaze.BlazeDhMetaRenderer;
@@ -175,6 +183,17 @@ public class BlazeDhTaaRenderer implements IDhApiAntiAliasRenderer
 			double cameraOffsetY = renderParams.exactCameraPosition.y - this.previousCameraPos.y;
 			double cameraOffsetZ = renderParams.exactCameraPosition.z - this.previousCameraPos.z;
 			
+			// coverage is only needed for MC 26.4 and newer due to how
+			// we combine the DH and MC color textures
+			int outputCoverage;
+			#if MC_VER <= MC_26_3_0
+			// older versions copy DH's whole texture so the alpha must be left alone
+			outputCoverage = 0;
+			#else
+			// MC 26.4+ composites DH using the alpha channel as LOD coverage,
+			outputCoverage = 1;
+			#endif
+			
 			this.fragUniformBufferWrapper
 				.putMat4f(dhProjectionInverse) // uDhProjectionInverse
 				.putMat4f(dhModelViewInverse) // uDhModelViewInverse
@@ -190,6 +209,8 @@ public class BlazeDhTaaRenderer implements IDhApiAntiAliasRenderer
 				.putFloat(BlazeDhMetaRenderer.INSTANCE.dhColorTextureWrapper.getHeight()) // viewHeight
 				
 				.putInt(((renderParams.renderDefinition.getDepthRange() == EDhApiDepthRange.ZERO_TO_POS_ONE) ? 1 : 0)) // uDepthIsZeroToPositiveOne
+				.putInt(((renderParams.renderDefinition.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z) ? 1 : 0)) // uIsReverseZDepth
+				.putInt(outputCoverage) // uOutputCoverage
 				
 				.finishAndUpload()
 			;
@@ -230,6 +251,12 @@ public class BlazeDhTaaRenderer implements IDhApiAntiAliasRenderer
 		
 		// This also applies the texture to DH's color texture
 		BlazeDhSharpenRenderer.INSTANCE.render(outputTexture, renderParams);
+
+		#if MC_VER <= MC_26_3_0
+		#else
+		// DH's color texture alpha now contains the anti-aliased LOD coverage
+		BlazeDhMcCompositeRenderer.INSTANCE.enableCoverageAlpha();
+		#endif
 	}
 	private String getRenderPassName() { return "distantHorizons:TaaRenderer"; }
 	

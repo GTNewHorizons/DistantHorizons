@@ -12,7 +12,10 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.block.BlockRotatedPillar;
 import net.minecraft.block.*;
 import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.client.renderer.BlockModelShapes;
+import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.color.BlockColors;
+import net.minecraftforge.common.property.IExtendedBlockState;
 import net.minecraft.util.math.BlockPos;
 #else
 import net.minecraft.core.Direction;
@@ -30,6 +33,9 @@ import net.minecraft.util.RandomSource;
 
 #if MC_VER < MC_1_21_5
 import net.minecraft.client.renderer.block.model.BakedQuad;
+#if MC_VER > MC_1_12_2
+import net.minecraft.client.resources.model.BakedModel;
+#endif
 #elif MC_VER <= MC_1_21_11
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -83,6 +89,15 @@ public class QuadWrapper
 	#else
 	public static List<BakedQuad> getQuadsForDirection(BlockState blockState, @Nullable EDhDirection dhDirection) throws Exception
 	#endif
+	{ return getQuadsForDirection(blockState, dhDirection, null); }
+	
+	/** Quads whose model turns ambient occlusion off are also added to quadsWithoutAmbientOcclusion */
+	@Nullable
+	#if MC_VER <= MC_1_12_2
+	public static List<BakedQuad> getQuadsForDirection(IBlockState blockState, @Nullable EDhDirection dhDirection, @Nullable Set<BakedQuad> quadsWithoutAmbientOcclusion) throws Exception
+	#else
+	public static List<BakedQuad> getQuadsForDirection(BlockState blockState, @Nullable EDhDirection dhDirection, @Nullable Set<BakedQuad> quadsWithoutAmbientOcclusion) throws Exception
+	#endif
 	{
 		GETTER_LOCK.lock();
 		try
@@ -104,15 +119,36 @@ public class QuadWrapper
 			
 			#if MC_VER <= MC_1_12_2
 			try {
-				quads = MC.getBlockRendererDispatcher().getModelForState(blockState).getQuads(blockState, direction, RANDOM.nextLong());
+				BlockModelShapes modelShapes = MC.getBlockRendererDispatcher().getBlockModelShapes();
+				blockState = withExtendedValues(blockState);
+				// models are stored by the state without extended values
+				IBlockState cleanState = (blockState instanceof IExtendedBlockState) ? ((IExtendedBlockState) blockState).getClean() : blockState;
+				IBakedModel model = modelShapes.getModelForState(cleanState);
+				// tile entity blocks only have the missing model
+				if (model == modelShapes.getModelManager().getMissingModel())
+				{
+					quads = Collections.emptyList();
+				}
+				else
+				{
+					quads = model.getQuads(blockState, direction, RANDOM.nextLong());
+					if (quadsWithoutAmbientOcclusion != null && !model.isAmbientOcclusion(blockState))
+					{
+						quadsWithoutAmbientOcclusion.addAll(quads);
+					}
+				}
 			}
 			catch (Exception e)
 			{
 				quads = Collections.emptyList();
 			}
 			#elif MC_VER < MC_1_21_5
-			quads = MC.getModelManager().getBlockModelShaper().
-				getBlockModel(blockState).getQuads(blockState, direction, RANDOM);
+			BakedModel model = MC.getModelManager().getBlockModelShaper().getBlockModel(blockState);
+			quads = model.getQuads(blockState, direction, RANDOM);
+			if (quadsWithoutAmbientOcclusion != null && !model.useAmbientOcclusion())
+			{
+				quadsWithoutAmbientOcclusion.addAll(quads);
+			}
 			#elif MC_VER <= MC_1_21_11
 			List<BlockModelPart> blockModelPartList = MC.getModelManager().getBlockModelShaper().
 				getBlockModel(blockState).collectParts(RANDOM);
@@ -123,7 +159,12 @@ public class QuadWrapper
 				for (int i = 0; i < blockModelPartList.size(); i++)
 				{
 					// if direction is null this will return the unculled quads
-					quads.addAll(blockModelPartList.get(i).getQuads(direction));
+					List<BakedQuad> partQuads = blockModelPartList.get(i).getQuads(direction);
+					quads.addAll(partQuads);
+					if (quadsWithoutAmbientOcclusion != null && !blockModelPartList.get(i).useAmbientOcclusion())
+					{
+						quadsWithoutAmbientOcclusion.addAll(partQuads);
+					}
 				}
 			}
 			#else
@@ -137,7 +178,12 @@ public class QuadWrapper
 			for (int i = 0; i < blockModelPartList.size(); i++)
 			{
 				// if direction is null this will return the unculled quads
-				quads.addAll(blockModelPartList.get(i).getQuads(direction));
+				List<BakedQuad> partQuads = blockModelPartList.get(i).getQuads(direction);
+				quads.addAll(partQuads);
+				if (quadsWithoutAmbientOcclusion != null && !blockModelPartList.get(i).useAmbientOcclusion())
+				{
+					quadsWithoutAmbientOcclusion.addAll(partQuads);
+				}
 			}
 			#endif
 			
@@ -150,6 +196,33 @@ public class QuadWrapper
 			GETTER_LOCK.unlock();
 		}
 	}
+	
+	#if MC_VER <= MC_1_12_2
+	/**
+	 * Stored states have no extended values and some models draw nothing without them (IE Dynamic Trees' rooty soil needs the soil it mimics),
+	 * so they get the values they'd have with only air around them. <br>
+	 * Render states from {@link BlockStateWrapper#resolveRenderState} already have theirs.
+	 */
+	private static IBlockState withExtendedValues(IBlockState blockState)
+	{
+		if (!(blockState instanceof IExtendedBlockState)
+			|| ((IExtendedBlockState) blockState).getClean() != blockState)
+		{
+			// not extended, or a render state that already has its values
+			return blockState;
+		}
+		
+		try
+		{
+			return blockState.getBlock().getExtendedState(blockState, new LodBlockAccess(null, blockState, BlockPos.ORIGIN), BlockPos.ORIGIN);
+		}
+		catch (Exception e)
+		{
+			// the model just won't get the extended values
+			return blockState;
+		}
+	}
+	#endif
 	
 	
 }

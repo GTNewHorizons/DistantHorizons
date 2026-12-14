@@ -8,12 +8,15 @@ public class BlazeDhRenderApiDefinition {}
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.*;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.common.render.blaze.objects.BlazeGenericObjectVertexContainer;
 import com.seibel.distanthorizons.common.render.blaze.postProcessing.*;
 import com.seibel.distanthorizons.common.render.blaze.test.BlazeDhTestTriangleRenderer;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.buffer.BlazeVertexBufferWrapper;
+import com.seibel.distanthorizons.common.render.blaze.wrappers.buffer.BlazeModelQuadTable;
+import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeBlockTextureAtlas;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.uniform.BlazeLodUniformBufferWrapper;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftRenderWrapper;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiRenderDefinition;
@@ -26,7 +29,7 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	//=========//
 	// getters //
 	//=========//
-	//region
+	//region getters
 	
 	private final String engineName;
 	public String getName() { return this.engineName; }
@@ -57,16 +60,19 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	public boolean isNativeRenderer() { return false; }
 	
 	@Override
+	public EDhApiTerrainVertexFormat getTerrainVertexFormat() { return EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
+	
+	@Override
 	public int getPriority() { return IOverrideInjector.CORE_PRIORITY; }
 	
-	//endregion
+	//endregion getters
 	
 	
 	
 	//=============//
 	// constructor //
 	//=============//
-	//region
+	//region constructor
 	
 	public BlazeDhRenderApiDefinition()
 	{
@@ -80,14 +86,14 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 		this.engineName = "Blaze3D: " + this.getRenderApi();
 	}
 	
-	//endregion
+	//endregion constructor
 	
 	
 	
 	//============//
 	// singletons //
 	//============//
-	//region
+	//region singletons
 	
 	@Override public IDhApiMetaRenderer getMetaRenderer() { return BlazeDhMetaRenderer.INSTANCE; }
 	@Override public IDhApiTerrainRenderer getTerrainRenderer() { return BlazeDhTerrainRenderer.INSTANCE; }
@@ -99,21 +105,23 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	@Override public IDhApiVanillaFadeRenderer getVanillaFadeRenderer() { return BlazeVanillaFadeRenderer.INSTANCE; }
 	@Override public IDhApiTestTriangleRenderer getTestTriangleRenderer() { return BlazeDhTestTriangleRenderer.INSTANCE; }
 	@Override public IDhApiGenericRenderer getGenericRenderer() { return BlazeDhGenericObjectRenderer.INSTANCE; }
+	@Override public IDhApiBlockTextureAtlas getTextureAtlasWrapper() { return BlazeBlockTextureAtlas.INSTANCE; }
+	@Override public IDhApiModelTable getModelTableWrapper() { return BlazeModelQuadTable.INSTANCE; }
 	
-	//endregion
+	//endregion singletons
 	
 	
 	
 	//===========//
 	// factories //
 	//===========//
-	//region
+	//region factories
 	
 	@Override public IDhApiVertexBufferWrapper createVboWrapper(String name) { return new BlazeVertexBufferWrapper(name); }
 	@Override public IDhApiTerrainContainerUniformBufferWrapper createLodContainerUniformWrapper() { return new BlazeLodUniformBufferWrapper(); }
 	@Override public IDhApiGenericObjectVertexBufferContainer createGenericObjectVboContainer() { return new BlazeGenericObjectVertexContainer(); }
 	
-	//endregion
+	//endregion factories
 	
 	
 	

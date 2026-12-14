@@ -167,8 +167,11 @@ public class MixinVanillaFogCommon
 		#elif MC_VER < MC_1_17_1
 		FluidState fluidState = camera.getFluidInCamera();
 		boolean cameraNotInFluid = fluidState.isEmpty();
-		#else
+		#elif MC_VER <= MC_26_3_0
 		FogType fogTypes = camera.getFluidInCamera();
+		boolean cameraNotInFluid = (fogTypes == FogType.NONE);
+		#else
+		FogType fogTypes = camera.calculateFogType();
 		boolean cameraNotInFluid = (fogTypes == FogType.NONE);
 		#endif
 		

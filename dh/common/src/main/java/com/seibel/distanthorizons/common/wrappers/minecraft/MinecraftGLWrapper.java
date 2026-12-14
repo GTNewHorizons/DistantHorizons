@@ -26,8 +26,16 @@ import net.minecraft.client.renderer.GlStateManager;
 import com.mojang.blaze3d.platform.GlStateManager;
 #elif MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.opengl.GlStateManager;
-#else
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.device.GpuBackend;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+#else
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.backend.opengl.GlDevice;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.mojang.renderpearl.frontend.FrontendGpuDevice;
+import org.jetbrains.annotations.Nullable;
 #endif
 
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
@@ -86,7 +94,31 @@ public class MinecraftGLWrapper
 		return !IRIS_ACCESSOR.isShaderPackInUse();
 		#endif
 	}
-	
+
+	#if MC_VER > MC_26_3_0
+	/**
+	 * As of MC 26.4 {@link GlStateManager} is no longer static,
+	 * each {@link GlDevice} owns its own instance. <br>
+	 * Path: {@link RenderSystem#tryGetDevice()} -> {@link FrontendGpuDevice#backend} -> {@link GlDevice#stateManager()} <br><br>
+	 *
+	 * Not cached since the device can be re-created (IE when switching graphics APIs).
+	 *
+	 * @return null if the device hasn't been created yet or MC isn't using the OpenGL backend (IE Vulkan)
+	 */
+	@Nullable
+	private static GlStateManager getGlStateManager()
+	{
+		GpuDevice gpuDevice = RenderSystem.tryGetDevice();
+		if (gpuDevice instanceof FrontendGpuDevice
+			&& ((FrontendGpuDevice) gpuDevice).backend instanceof GlDevice)
+		{
+			return ((GlDevice) ((FrontendGpuDevice) gpuDevice).backend).stateManager();
+		}
+
+		return null;
+	}
+	#endif
+
 	
 	
 	// scissor //
@@ -102,8 +134,11 @@ public class MinecraftGLWrapper
 		
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._enableScissorTest();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._enableScissorTest(); }
 		#endif
 	}
 	/** @see GL11#GL_SCISSOR_TEST */
@@ -116,8 +151,11 @@ public class MinecraftGLWrapper
 		
 		#if MC_VER <= MC_1_7_10
 	    #elif MC_VER <= MC_1_12_2
-	    #else
+	    #elif MC_VER <= MC_26_3_0
 		GlStateManager._disableScissorTest();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._disableScissorTest(); }
 		#endif
 	}
 	
@@ -139,8 +177,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 	    #elif MC_VER <= MC_1_12_2
 	    GlStateManager.enableDepth();
-	    #else
+	    #elif MC_VER <= MC_26_3_0
 		GlStateManager._enableDepthTest();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._enableDepthTest(); }
 		#endif
 	}
 	/** @see GL11#GL_DEPTH_TEST */
@@ -154,8 +195,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 	    #elif MC_VER <= MC_1_12_2
 	    GlStateManager.disableDepth();
-	    #else
+	    #elif MC_VER <= MC_26_3_0
 		GlStateManager._disableDepthTest();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._disableDepthTest(); }
 		#endif
 	}
 
@@ -170,8 +214,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 	    #elif MC_VER <= MC_1_12_2
 	    GlStateManager.depthFunc(func);
-	    #else
+	    #elif MC_VER <= MC_26_3_0
 		GlStateManager._depthFunc(func);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._depthFunc(func); }
 		#endif
 	}
 	public int getActiveDepthFunc() { return LWJGL.glGetInteger(GL11.GL_DEPTH_FUNC); }
@@ -187,8 +234,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 	    #elif MC_VER <= MC_1_12_2
 	    GlStateManager.depthMask(true);
-	    #else
+	    #elif MC_VER <= MC_26_3_0
 		GlStateManager._depthMask(true);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._depthMask(true); }
 		#endif
 	}
 	/** @see GL11#glDepthMask(boolean) */
@@ -202,8 +252,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.depthMask(false);
+		#elif MC_VER <= MC_26_3_0
+		GlStateManager._depthMask(false);
 		#else
-		GlStateManager._depthMask(false); 
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._depthMask(false); }
 		#endif
 	}
 	
@@ -233,11 +286,22 @@ public class MinecraftGLWrapper
 		}
 		#else
 		// MC has 8 blend indicies that can be set
+		#if MC_VER <= MC_26_3_0
 		for (int i = 0; i < 8; i++)
 		{
 			GlStateManager._enableBlend(i);
 		}
-		
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null)
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				stateManager._enableBlend(i);
+			}
+		}
+		#endif
+
 		if (runDirectGlCall())
 		{
 			for (int i = 0; i < 8; i++)
@@ -260,11 +324,22 @@ public class MinecraftGLWrapper
 		LWJGL.glDisable(GL11.GL_BLEND);
 		#else
 		// MC has 8 blend indicies that can be set
+		#if MC_VER <= MC_26_3_0
 		for (int i = 0; i < 8; i++)
 		{
 			GlStateManager._disableBlend(i);
 		}
-		
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null)
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				stateManager._disableBlend(i);
+			}
+		}
+		#endif
+
 		if (runDirectGlCall())
 		{
 			for (int i = 0; i < 8; i++)
@@ -302,8 +377,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.tryBlendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._blendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._blendFuncSeparate(sfactorRGB, dfactorRGB, sfactorAlpha, dfactorAlpha); }
 		#endif
 	}
 	
@@ -322,8 +400,12 @@ public class MinecraftGLWrapper
 			LWJGL.glBindFramebuffer(target, framebuffer);
 		}
 		
-		#if MC_VER > MC_1_12_2
+		#if MC_VER <= MC_1_12_2
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._glBindFramebuffer(target, framebuffer);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._glBindFramebuffer(target, framebuffer); }
 		#endif
 	}
 	
@@ -368,8 +450,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.enableCull();
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._enableCull();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._enableCull(); }
 		#endif
 	}
 	/** @see GL11#GL_CULL_FACE */
@@ -383,8 +468,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.disableCull();
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._disableCull();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._disableCull(); }
 		#endif
 	}
 	
@@ -402,8 +490,11 @@ public class MinecraftGLWrapper
 		return LWJGL.glGenTextures();
 		#elif MC_VER <= MC_1_12_2
 		return GlStateManager.generateTexture();
-		#else
+		#elif MC_VER <= MC_26_3_0
 		return GlStateManager._genTexture();
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		return (stateManager != null) ? stateManager._genTexture() : LWJGL.glGenTextures();
 		#endif
 	}
 	/** @see GL11#glDeleteTextures(int) */
@@ -413,8 +504,12 @@ public class MinecraftGLWrapper
 		LWJGL.glDeleteTextures(texture);
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.deleteTexture(texture);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._deleteTexture(texture);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._deleteTexture(texture); }
+		else { LWJGL.glDeleteTextures(texture); }
 		#endif
 	}
 	
@@ -429,8 +524,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.setActiveTexture(textureId);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._activeTexture(textureId);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._activeTexture(textureId); }
 		#endif
 	}
 	public int getActiveTexture() { return LWJGL.glGetInteger(GL11.GL_TEXTURE_BINDING_2D); }
@@ -449,8 +547,11 @@ public class MinecraftGLWrapper
 		#if MC_VER <= MC_1_7_10
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.bindTexture(texture);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._bindTexture(texture);
+		#else
+		GlStateManager stateManager = getGlStateManager();
+		if (stateManager != null) { stateManager._bindTexture(texture); }
 		#endif
 	}
 	
@@ -468,8 +569,11 @@ public class MinecraftGLWrapper
 		LWJGL.glViewport(x, y, viewportWidth, viewportHeight);
 		#elif MC_VER <= MC_1_12_2
 		GlStateManager.viewport(x, y, viewportWidth, viewportHeight);
-		#else
+		#elif MC_VER <= MC_26_3_0
 		GlStateManager._viewport(x,y, viewportWidth, viewportHeight);
+		#else
+		// GlStateManager no longer tracks the viewport as of 26.4
+		LWJGL.glViewport(x, y, viewportWidth, viewportHeight);
 		#endif
 	}
 	

@@ -37,8 +37,8 @@ import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftServerWrapp
 import com.seibel.distanthorizons.core.level.IKeyedClientLevelManager;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
-import com.seibel.distanthorizons.common.wrappers.block.BlockStateTextureProvider;
-import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateFaceTextureProvider;
+import com.seibel.distanthorizons.common.wrappers.block.BlockStateTextureAndModelProvider;
+import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateTextureAndModelProvider;
 import com.seibel.distanthorizons.core.wrapperInterfaces.config.IConfigGui;
 import com.seibel.distanthorizons.core.wrapperInterfaces.config.ILangWrapper;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftClientWrapper;
@@ -110,7 +110,7 @@ public class DependencySetup implements IDependencySetup
 		SingletonInjector.INSTANCE.bind(IMinecraftSharedWrapper.class, MinecraftClientWrapper.INSTANCE);
 		SingletonInjector.INSTANCE.bind(IMinecraftRenderWrapper.class, MinecraftRenderWrapper.INSTANCE);
 		SingletonInjector.INSTANCE.bind(IConfigGui.class, ClassicConfigGUI.CONFIG_CORE_INTERFACE);
-		SingletonInjector.INSTANCE.bind(IBlockStateFaceTextureProvider.class, BlockStateTextureProvider.INSTANCE);
+		SingletonInjector.INSTANCE.bind(IBlockStateTextureAndModelProvider.class, BlockStateTextureAndModelProvider.INSTANCE);
 		SingletonInjector.INSTANCE.bind(DebugWireframeHandler.class, DebugWireframeHandler.INSTANCE);
 	}
 	
@@ -145,8 +145,14 @@ public class DependencySetup implements IDependencySetup
 		AbstractDhApiRenderDefinition renderDefinition;
 		if (renderingApiEnum == EDhApiRenderingEngine.OPEN_GL)
 		{
+			#if MC_VER <= MC_26_3_0
 			validApi = true;
 			renderDefinition = new GlDhRenderApiDefinition();
+			#else
+			// MC 26.4+ only supports Blaze3D, see VersionConstants.isOpenGlRenderingEngineSupported()
+			validApi = false;
+			renderDefinition = null;
+			#endif
 		}
 		else if (renderingApiEnum == EDhApiRenderingEngine.BLAZE_3D)
 		{
@@ -168,7 +174,7 @@ public class DependencySetup implements IDependencySetup
 		// crash if an invalid API is set
 		if (!validApi)
 		{
-			String message = "The Distant Horizons rendering engine ["+renderDefinition.getName()+"]-["+renderingApiEnum+"] is not supported with this Minecraft config, reverting to ["+ EDhApiRenderingEngine.AUTO+"].";
+			String message = "The Distant Horizons rendering engine ["+renderingApiEnum+"] is not supported with this Minecraft config, reverting to ["+ EDhApiRenderingEngine.AUTO+"].";
 			Config.Client.Advanced.Graphics.Experimental.renderingEngine.set(EDhApiRenderingEngine.AUTO);
 			return CompletableFuture.completedFuture(message);
 		}

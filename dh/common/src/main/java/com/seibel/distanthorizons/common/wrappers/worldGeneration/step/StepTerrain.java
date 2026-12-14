@@ -90,7 +90,7 @@ public final class StepTerrain extends AbstractWorldGenStep
 				}
 			}
 			
-			
+			#if MC_VER <= MC_26_3_0
 			this.dhChunkGen.globalParams.generator.buildTerrain(
 				chunk, 
 				Blender.of(worldGenRegion),
@@ -102,6 +102,16 @@ public final class StepTerrain extends AbstractWorldGenStep
 				worldGenRegion,
 				possibleBiomes
 			);
+			#else
+			this.dhChunkGen.globalParams.generator.buildTerrain(
+				chunk,
+				Blender.of(worldGenRegion),
+				this.dhChunkGen.globalParams.randomState,
+				tParams.structFeatManager.forWorldGenRegion(worldGenRegion),
+				worldGenRegion,
+				possibleBiomes
+			);
+			#endif
 		}
 	}
 	

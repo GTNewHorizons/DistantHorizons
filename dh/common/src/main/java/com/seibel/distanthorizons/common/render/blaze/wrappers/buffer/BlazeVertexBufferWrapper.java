@@ -144,7 +144,8 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 			}
 			
 			int usage = GpuBuffer.USAGE_COPY_DST
-				| GpuBuffer.USAGE_VERTEX;
+				// quad records are read as a texel buffer
+				| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
 			int byteSize = (vertexBuffer.limit() - vertexBuffer.position());
 			this.vertexGpuBuffer = GPU_DEVICE.createBuffer(this::getName, usage, byteSize);
 			

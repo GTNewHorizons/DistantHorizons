@@ -9,7 +9,8 @@
         "server.MixinTFChunkGenerator",
         "server.MixinTracingExecutor",
         "server.MixinUtilBackgroundThread",
-        "server.MixinLevelTicks"
+        "server.MixinLevelTicks",
+        "server.MixinServerLevelStructureManager"
     ],
     "client": [
         "client.MixinClientPacketListener",

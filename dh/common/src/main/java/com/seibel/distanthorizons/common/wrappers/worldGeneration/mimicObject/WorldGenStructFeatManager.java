@@ -34,11 +34,13 @@ import com.seibel.distanthorizons.core.pos.DhChunkPos;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
+import net.minecraft.world.level.chunk.ChunkAccess;
 #if MC_VER < MC_1_19_2
 import net.minecraft.world.level.levelgen.feature.ConfiguredStructureFeature;
 import net.minecraft.world.level.StructureFeatureManager;
@@ -70,6 +72,9 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 // TODO this is awful, refactor
 public class WorldGenStructFeatManager extends #if MC_VER < MC_1_19_2 StructureFeatureManager #else StructureManager #endif
 {
+	/** @see #setThreadLocalOverride(WorldGenStructFeatManager) */
+	private static final ThreadLocal<WorldGenStructFeatManager> THREAD_LOCAL_OVERRIDE = new ThreadLocal<>();
+
 	final WorldGenLevel genLevel;
 	
 	#if MC_VER < MC_1_19_4
@@ -81,6 +86,13 @@ public class WorldGenStructFeatManager extends #if MC_VER < MC_1_19_2 StructureF
 	#if MC_VER >= MC_1_18_2
 	StructureCheck structureCheck;
 	#endif
+	
+	
+	
+	//=============//
+	// constructor //
+	//=============//
+	//region constructor
 	
 	#if MC_VER < MC_1_19_4
 	public WorldGenStructFeatManager(
@@ -103,6 +115,43 @@ public class WorldGenStructFeatManager extends #if MC_VER < MC_1_19_2 StructureF
 		this.worldOptions = worldOptions;
 	}
 	#endif
+	
+	//endregion constructor
+	
+	
+	
+	//=================//
+	// thread override //
+	//=================//
+	//region thread override
+	
+	/**
+	 * some mods call worldGenLevel.getLevel().structureManager() directly,
+	 * redirect those calls to this region so they don't hit the server thread
+	 */
+	public static void setThreadLocalOverride(WorldGenStructFeatManager manager) { THREAD_LOCAL_OVERRIDE.set(manager); }
+	public static void clearThreadOverride() { THREAD_LOCAL_OVERRIDE.remove(); }
+	
+	@Nullable
+	public static WorldGenStructFeatManager getThreadOverride(ServerLevel level)
+	{
+		// return our local manager if...
+		WorldGenStructFeatManager manager = THREAD_LOCAL_OVERRIDE.get();
+		// ...one was set for this thread...
+		if (manager == null
+			// ...and we're trying to generate for this level
+			|| manager.genLevel == null
+			|| manager.genLevel.getLevel() != level)
+		{
+			return null;
+		}
+		
+		return manager;
+	}
+	
+	//endregion thread override
+	
+	
 	
 	@Override
 	public WorldGenStructFeatManager forWorldGenRegion(WorldGenRegion worldGenRegion)

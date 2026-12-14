@@ -7,29 +7,33 @@ public class BlazeDhTerrainRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexFormat;
 #else
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeBufferRenderEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderPassEvent;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
+import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
 import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
-import com.seibel.distanthorizons.common.render.blaze.util.BlazeDhVertexFormatUtil;
-import com.seibel.distanthorizons.common.render.blaze.wrappers.BlazeVertexFormatBuilder;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.RenderPassWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.RenderPipelineBuilderWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeBlockTextureAtlas;
@@ -37,13 +41,12 @@ import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeText
 import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeTextureWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.uniform.BlazeLodUniformBufferWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.buffer.BlazeVertexBufferWrapper;
+import com.seibel.distanthorizons.common.render.blaze.wrappers.buffer.BlazeModelQuadTable;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.uniform.BlazeUniformBufferWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.LightMapWrapper;
 import com.seibel.distanthorizons.core.config.Config;
-import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
-import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.render.DhApiRenderProxy;
 import com.seibel.distanthorizons.core.render.RenderParam;
 import com.seibel.distanthorizons.core.util.RenderUtil;
@@ -124,6 +127,17 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			
 			pipelineBuilder.withSampler("uLightMap");
 			pipelineBuilder.withSampler("uBlockAtlas");
+			pipelineBuilder.withTexelBuffer("uQuadRecords");
+			pipelineBuilder.withTexelBuffer("uModelQuadTable");
+
+			#if MC_VER <= MC_26_1_2
+			// only 8 bit texel buffer formats exist
+			pipelineBuilder.withShaderDefine("DH_RGBA8_TEXEL_BUFFERS");
+			#endif
+			#if MC_VER > MC_26_2_0
+			// MC 26.3+ compiles shaders with shaderc
+			pipelineBuilder.withShaderDefine("DH_COMPILED_WITH_SHADERC");
+			#endif
 			
 			pipelineBuilder.withVertexShader("terrain/blaze/vert");
 			pipelineBuilder.withFragmentShader("terrain/blaze/frag");
@@ -131,15 +145,6 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			pipelineBuilder.withUniformBuffer("vertUniqueUniformBlock");
 			pipelineBuilder.withUniformBuffer("vertSharedUniformBlock");
 			pipelineBuilder.withUniformBuffer("fragUniformBlock");
-			
-			VertexFormat vertexFormat = new BlazeVertexFormatBuilder()
-				.add("vPositionAndMeta", BlazeDhVertexFormatUtil.SHORT_XYZ_POS_AND_W_META)
-				.add("vColor", BlazeDhVertexFormatUtil.RGBA_UBYTE_COLOR)
-				.add("irisMaterial", BlazeDhVertexFormatUtil.IRIS_MATERIAL)
-				.add("irisNormal", BlazeDhVertexFormatUtil.IRIS_NORMAL)
-				.add("textureTile", BlazeDhVertexFormatUtil.TEXTURE_TILE)
-				.build();
-			pipelineBuilder.withVertexFormat(vertexFormat);
 			
 			pipelineBuilder.withVertexMode(RenderPipelineBuilderWrapper.EDhVertexMode.TRIANGLES);
 		}
@@ -172,11 +177,12 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 	@Override
 	public void render(
 		DhApiRenderParam apiRenderEventParam, 
-		boolean opaquePass,
+		EDhApiTerrainRenderPass renderPass,
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers)
 	{
 		RenderParam renderEventParam = (RenderParam)apiRenderEventParam;
 		IProfilerWrapper profiler = renderEventParam.profiler;
+		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
 		
 		this.tryInit(renderEventParam);
 		
@@ -184,8 +190,14 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 		
 		if (Config.Client.Advanced.Graphics.enableAntiAliasing.get())
 		{
-			this.frameIndexMod8++;
-			this.frameIndexMod8 %= 8;
+			// only advance once per frame (the opaque pass is always rendered first),
+			// otherwise each terrain pass would be jittered differently
+			// and the jitter sequence would skip indices
+			if (renderPass == EDhApiTerrainRenderPass.OPAQUE)
+			{
+				this.frameIndexMod8++;
+				this.frameIndexMod8 %= 8;
+			}
 		}
 		else
 		{
@@ -277,9 +289,6 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			
 			
 			
-			profiler.popPush("block texture upload");
-			BlazeBlockTextureAtlas.INSTANCE.uploadPendingTiles();
-			
 			// render pass setup
 			{
 				profiler.popPush("rendering");
@@ -300,6 +309,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 					BlazeTextureWrapper blockTextureAtlas = BlazeBlockTextureAtlas.INSTANCE.getTextureWrapper();
 					renderPassWrapper.bindTexture("uBlockAtlas", blockTextureAtlas);
 					DhApiRenderProxy.activeBlazeDhBlockRatioAtlasTextureWrapper = blockTextureAtlas;
+					renderPassWrapper.setTexelBuffer("uModelQuadTable", BlazeModelQuadTable.INSTANCE.getGpuBuffer());
 					
 					// set pipeline
 					renderPassWrapper.setPipeline(opaquePass ? this.opaquePipeline : this.transparentPipeline);
@@ -312,16 +322,19 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 					
 					for (int lodIndex = 0; lodIndex < bufferContainers.size(); lodIndex++)
 					{
-						IDhApiTerrainBufferContainer apiBufferContainer = bufferContainers.get(lodIndex);
-						LodBufferContainer bufferContainer = (LodBufferContainer) apiBufferContainer;
-						BlazeLodUniformBufferWrapper uniformWrapper = (BlazeLodUniformBufferWrapper) bufferContainer.getUniformContainer();
+						// the containers are sorted near to far, transparent LODs need to be drawn far to near
+						// so closer transparent LODs don't depth-cull the ones behind them
+						int containerIndex = opaquePass ? lodIndex : (bufferContainers.size() - 1 - lodIndex);
+						IDhApiTerrainBufferContainer apiBufferContainer = bufferContainers.get(containerIndex);
+						
+						BlazeLodUniformBufferWrapper uniformWrapper = (BlazeLodUniformBufferWrapper) apiBufferContainer.getUniformContainer();
 						
 						boolean columnBuilderDebugEnabled = Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugEnable.get();
 						if (columnBuilderDebugEnabled)
 						{
-							if (DhSectionPos.getDetailLevel(bufferContainer.pos) == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugDetailLevel.get()
-								&& DhSectionPos.getX(bufferContainer.pos) == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugXPos.get()
-								&& DhSectionPos.getZ(bufferContainer.pos) == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugZPos.get())
+							if (apiBufferContainer.getDetailLevel() == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugDetailLevel.get()
+								&& apiBufferContainer.getLodPosX() == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugXPos.get()
+								&& apiBufferContainer.getLodPosZ() == Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugZPos.get())
 							{
 								int breakpoint = 0;
 							}
@@ -336,9 +349,17 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 						
 						
 						// render each buffer
-						IDhApiVertexBufferWrapper[] bufferWrapperList = opaquePass 
-							? bufferContainer.getVboOpaqueWrappers() 
-							: bufferContainer.getVboTransparentWrappers();
+						IDhApiVertexBufferWrapper[] bufferWrapperList;
+						if (!opaquePass)
+						{
+							bufferWrapperList = apiBufferContainer.getVboTransparentWrappers();
+						}
+						else
+						{
+							bufferWrapperList = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
+								? apiBufferContainer.getVboWithoutSsaoWrappers() 
+								: apiBufferContainer.getVboOpaqueWrappers();
+						}
 						for (int i = 0; i < bufferWrapperList.length; i++)
 						{
 							BlazeVertexBufferWrapper bufferWrapper = (BlazeVertexBufferWrapper) bufferWrapperList[i];
@@ -351,17 +372,19 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 							
 							// fire render event
 							{
+								DhApiVec3i minCornerBlockPos = apiBufferContainer.getMinCornerBlockPos();
 								DhVec3d camPos = renderEventParam.exactCameraPosition;
 								MODEL_POS.set(
-									(float) (bufferContainer.minCornerBlockPos.getX() - camPos.x),
-									(float) (bufferContainer.minCornerBlockPos.getY() - camPos.y),
-									(float) (bufferContainer.minCornerBlockPos.getZ() - camPos.z));
+									(float) (minCornerBlockPos.x - camPos.x),
+									(float) (minCornerBlockPos.y - camPos.y),
+									(float) (minCornerBlockPos.z - camPos.z));
 								BEFORE_BUFFER_RENDER_EVENT_PARAM.update(renderEventParam, MODEL_POS);
 								ApiEventInjector.INSTANCE.fireAllEvents(DhApiBeforeBufferRenderEvent.class, BEFORE_BUFFER_RENDER_EVENT_PARAM);
+								BEFORE_BUFFER_RENDER_EVENT_PARAM.clearLevelReferences();
 							}
 							
 							renderPassWrapper.setIndexBuffer(bufferWrapper.getIndexGpuBuffer());
-							renderPassWrapper.setVertexBuffer(bufferWrapper.vertexGpuBuffer);
+							renderPassWrapper.setTexelBuffer("uQuadRecords", bufferWrapper.vertexGpuBuffer);
 							
 							if (!bufferWrapper.vertexGpuBuffer.isClosed())
 							{
