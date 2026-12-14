@@ -1,0 +1,61 @@
+// Init script, added by settings.gradle so it reaches the dh/ included build.
+//
+// Patches DH sources at compile time instead of editing the subtree: the project
+// compiles a patched copy of the file and leaves the original out of compileJava.
+//  - :api  ModInfo.VERSION is set to -Pmod_version. It's a compile-time constant
+//          that core inlines, so it can't be changed after compiling.
+//  - :core SelfUpdater.onStart() is disabled for GTNH builds, otherwise the stable
+//          updater offers upstream's Modrinth jar as an update.
+
+import java.util.regex.Matcher
+
+def patchSource = { Project project, String path, Map inputProps, Closure<String> patch ->
+    def original = project.file("src/main/java/${path}")
+    if (!original.exists()) return
+
+    def outDir = project.layout.buildDirectory.dir('generated/sources/gtnhPatches/java')
+    def generate = project.tasks.register('generateGtnh' + original.name.replace('.java', '')) {
+        inputs.file(original)
+        inputs.properties(inputProps)
+        outputs.dir(outDir)
+        doLast {
+            def text = original.getText('UTF-8')
+            def patched = patch(text)
+            if (patched == text) {
+                throw new GradleException("GTNH patch no longer applies to ${original}")
+            }
+            def target = outDir.get().file(path).asFile
+            target.parentFile.mkdirs()
+            target.setText(patched, 'UTF-8')
+        }
+    }
+
+    project.pluginManager.withPlugin('java') {
+        project.tasks.named('compileJava', JavaCompile) {
+            exclude { it.file == original }
+            source(generate)
+        }
+    }
+}
+
+allprojects {
+    if (path == ':api') {
+        def version = findProperty('mod_version')
+        if (version == null) return
+
+        patchSource(project, 'com/seibel/distanthorizons/coreapi/ModInfo.java', [version: version]) { String text ->
+            text.replaceFirst(/(public static final String VERSION = )"[^"]*";/, '$1"' + Matcher.quoteReplacement(version.toString()) + '";')
+        }
+    }
+    else if (path == ':core') {
+        patchSource(project, 'com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java', [:]) { String text ->
+            text.replaceFirst(/(public static boolean onStart\(\)\s*\{)/, '$1\n'
+                + '\t\tif (ModInfo.VERSION.contains("GTNH"))\n'
+                + '\t\t{\n'
+                + '\t\t\tLOGGER.info("Distant Horizons auto update disabled for GTNH builds.");\n'
+                + '\t\t\treturn false;\n'
+                + '\t\t}\n'
+                + '\t\t\n')
+        }
+    }
+}
