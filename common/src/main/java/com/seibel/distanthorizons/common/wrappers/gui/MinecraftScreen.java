@@ -139,10 +139,18 @@ public class MinecraftScreen
 		public void render(PoseStack matrices, int mouseX, int mouseY, float delta)
         #elif MC_VER <= MC_1_21_11
 		public void render(GuiGraphics matrices, int mouseX, int mouseY, float delta)
-        #else
+        #elif MC_VER <= MC_26_3_0
 		public void extractRenderState(GuiGraphicsExtractor matrices, int mouseX, int mouseY, float delta)
+        #else
+		public void extractRenderState(GuiGraphicsExtractor matrices)
         #endif
 		{
+			#if MC_VER > MC_26_3_0
+			int mouseX = matrices.mouseX();
+			int mouseY = matrices.mouseY();
+			float delta = Minecraft.getInstance().getDeltaTracker().getRealtimeDeltaTicks();
+			#endif
+
 			#if MC_VER <= MC_1_12_2
 			this.drawDefaultBackground();
 			#elif MC_VER < MC_1_20_2
@@ -157,8 +165,10 @@ public class MinecraftScreen
 			this.configListWidget.drawScreen(mouseX, mouseY, delta);
 			#elif MC_VER <= MC_1_21_11
 			this.configListWidget.render(matrices, mouseX, mouseY, delta); // Renders the items in the render list (currently only used to tint background darker)
-			#else
+			#elif MC_VER <= MC_26_3_0
 			this.configListWidget.extractRenderState(matrices, mouseX, mouseY, delta); // Renders the items in the render list (currently only used to tint background darker)
+			#else
+			this.configListWidget.extractRenderState(matrices); // Renders the items in the render list (currently only used to tint background darker)
 			#endif
 		    
 			this.screen.mouseX = mouseX;
@@ -169,8 +179,10 @@ public class MinecraftScreen
 			super.drawScreen(mouseX, mouseY, delta); // Render the vanilla stuff (currently only used for the background and tint)
 			#elif MC_VER <= MC_1_21_11
 			super.render(matrices, mouseX, mouseY, delta); // Render the vanilla stuff (currently only used for the background and tint)
-			#else
+			#elif MC_VER <= MC_26_3_0
 			super.extractRenderState(matrices, mouseX, mouseY, delta); // Renders the items in the render list (currently only used to tint background darker)
+			#else
+			super.extractRenderState(matrices); // Renders the items in the render list (currently only used to tint background darker)
 			#endif
 		}
 		

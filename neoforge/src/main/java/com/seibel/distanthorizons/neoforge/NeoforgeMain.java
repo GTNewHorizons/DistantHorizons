@@ -21,6 +21,7 @@ package com.seibel.distanthorizons.neoforge;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.seibel.distanthorizons.common.AbstractModInitializer;
+import com.seibel.distanthorizons.common.wrappers.gui.DhDebugScreenEntry;
 import com.seibel.distanthorizons.common.wrappers.gui.GetConfigScreen;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftRenderWrapper;
 import com.seibel.distanthorizons.core.api.internal.ClientApi;
@@ -54,10 +55,19 @@ import net.neoforged.neoforge.client.ConfigScreenHandler;
 #elif MC_VER < MC_1_21_8
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.jetbrains.annotations.NotNull;
-#else
+#elif MC_VER <= MC_26_3_0
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.jetbrains.annotations.NotNull;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+#else
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.api.distmarker.Dist;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.NotNull;
 #endif
 
 /**
@@ -89,6 +99,14 @@ public class NeoforgeMain extends AbstractModInitializer
 			this.onInitializeServer();
 			eventBus.addListener(this::registerNetworkingServer);
 		});
+		
+		#if MC_VER <= MC_26_3_0
+		#else
+		if (FMLEnvironment.getDist() == Dist.CLIENT)
+		{
+			eventBus.addListener(NeoforgeMain::registerDebugScreenEntryEvent);
+		}
+		#endif
 	}
 	
 	
@@ -183,4 +201,20 @@ public class NeoforgeMain extends AbstractModInitializer
 	@Override
 	protected void runDelayedSetup() { SingletonInjector.INSTANCE.runDelayedSetup(); }
 	
+		#if MC_VER <= MC_26_3_0
+	#else
+	@Override
+	protected void registerDebugScreenEntry()
+	{
+		// registered via registerDebugScreenEntryEvent
+	}
+	
+	private static void registerDebugScreenEntryEvent(RegisterEvent e)
+	{
+		e.register(BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.key(), helper ->
+		{
+			helper.register(Identifier.fromNamespaceAndPath(ModInfo.RESOURCE_NAMESPACE, "distant_horizons"), new DhDebugScreenEntry());
+		});
+	}
+	#endif
 }

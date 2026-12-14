@@ -6,11 +6,13 @@ import com.seibel.distanthorizons.common.wrappers.worldGeneration.params.GlobalW
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.mimicObject.RegionFileStorageExternalCache;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.DhChunkPos;
 import com.seibel.distanthorizons.core.util.ExceptionUtil;
 import com.seibel.distanthorizons.core.wrapperInterfaces.chunk.ChunkLightStorage;
+import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IModChecker;
 
 import net.minecraft.nbt.CompoundTag;
@@ -27,6 +29,7 @@ import java.nio.channels.ClosedChannelException;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 #if MC_VER <= MC_1_17_1
@@ -65,6 +68,11 @@ public class ChunkFileReader implements AutoCloseable
 		.build();
 	
 	private static final IModChecker MOD_CHECKER = SingletonInjector.INSTANCE.get(IModChecker.class);
+	private static final IMinecraftClientWrapper MC_CLIENT = SingletonInjector.INSTANCE.get(IMinecraftClientWrapper.class);
+	
+	private static final AtomicBoolean WORLD_OPTIMIZATION_ERROR_LOGGED_REF = new AtomicBoolean(false);
+	
+	
 	
 	public final GlobalWorldGenParams params;
 	
@@ -288,12 +296,26 @@ public class ChunkFileReader implements AutoCloseable
 			}
 			catch (Exception e)
 			{
-				CHUNK_LOAD_LOGGER.error(
-					"DistantHorizons: couldn't load or make chunk at [" + chunkPos + "]." +
-						"Please try optimizing your world to fix this issue. \n" +
-						"World optimization can be done from the singleplayer world selection screen.\n" +
-						"Error: [" + e.getMessage() + "]."
-					, e);
+				if (!WORLD_OPTIMIZATION_ERROR_LOGGED_REF.getAndSet(true))
+				{
+					CHUNK_LOAD_LOGGER.error(
+						"DistantHorizons: couldn't load or make chunk at [" + chunkPos + "]." +
+							"Please try optimizing your world to fix this issue. \n" +
+							"World optimization can be done from the singleplayer world selection screen. \n" +
+							"This error will only be logged once. \n" +
+							"Error: [" + e.getMessage() + "]."
+						, e);
+					
+					if (MC_CLIENT != null)
+					{
+						MC_CLIENT.sendChatMessage(MinecraftTextFormat.ORANGE + "Distant Horizons: World Import Error." + MinecraftTextFormat.CLEAR_FORMATTING);
+						MC_CLIENT.sendChatMessage("Distant Horizons couldn't load or make the chunk at [" + chunkPos + "],");
+						MC_CLIENT.sendChatMessage("pre-existing chunks may not appear in LODs.");
+						MC_CLIENT.sendChatMessage("Please try optimizing your world to fix this issue.");
+						MC_CLIENT.sendChatMessage("World optimization can be done from the singleplayer world selection screen.");
+						MC_CLIENT.sendChatMessage("");
+					}
+				}
 				
 				return this.CreateProtoChunkWrapper(mcServerLevel, chunkPos);
 			}

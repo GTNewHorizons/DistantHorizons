@@ -1,12 +1,14 @@
 package com.seibel.distanthorizons.common.render.openGl.terrain;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShaderProgram;
-import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiTerrainRenderer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.*;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
+import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
 import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
 import com.seibel.distanthorizons.common.render.openGl.GlDhMetaRenderer;
 import com.seibel.distanthorizons.common.render.openGl.glObject.GLProxy;
@@ -16,11 +18,9 @@ import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePostGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePreGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexPointer;
-import com.seibel.distanthorizons.common.render.openGl.util.vertexFormat.GlLodVertexFormat;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftGLWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.LightMapWrapper;
 import com.seibel.distanthorizons.core.config.Config;
-import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
@@ -35,9 +35,10 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRen
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
-
-import java.util.List;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -55,6 +56,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	private static final MinecraftGLWrapper GLMC = MinecraftGLWrapper.INSTANCE;
 	private static final IIrisAccessor IRIS_ACCESSOR = ModAccessorInjector.INSTANCE.get(IIrisAccessor.class);
 	
+	/** texture unit quad records are bound to */
+	public static final int GL_RECORD_BOUND_INDEX = 4;
+	
 	private static final DhVec3f MODEL_POS = new DhVec3f();
 	/** single event object used to reduce GC pressure */
 	private static final DhApiBeforeBufferRenderEvent.EventParam BEFORE_BUFFER_RENDER_EVENT_PARAM = new DhApiBeforeBufferRenderEvent.EventParam();
@@ -63,7 +67,13 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	
 	private boolean init = false;
 	
-	public GlAbstractVertexAttribute vao;
+	/** one for each vertex format, see EDhApiTerrainVertexFormat */
+	private GlAbstractVertexAttribute noOffsetVao;
+	/** quad records have no vertex attributes */
+	private int recordVao;
+	private int recordTexture;
+	/** set from the render parameters each frame */
+	private EDhApiTerrainVertexFormat vertexFormat = EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE;
 	
 	/** used for TAA jitter, the 8 represents how many jitter points are available */
 	private int frameIndexMod8 = 0;
@@ -86,6 +96,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	
 	public int uLightMap = -1;
 	public int uBlockAtlas = -1;
+	public int uQuadRecords = -1;
+	public int uModelQuadTable = -1;
 	
 	// fragment shader uniforms
 	public int uClipDistance = -1;
@@ -114,7 +126,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		super(
 			"assets/distanthorizons/shaders/terrain/gl/vert.vert",
 			"assets/distanthorizons/shaders/terrain/gl/frag.frag",
-			new String[]{"vPosition", "color", "irisData"}
+			new String[]{}
 		);
 	}
 	
@@ -139,6 +151,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		
 		this.uLightMap = this.getUniformLocation("uLightMap");
 		this.uBlockAtlas = this.getUniformLocation("uBlockAtlas");
+		this.uQuadRecords = this.getUniformLocation("uQuadRecords");
+		this.uModelQuadTable = this.getUniformLocation("uModelQuadTable");
 		
 		// Fog/Clip Uniforms
 		this.uClipDistance = this.getUniformLocation("uClipDistance");
@@ -153,39 +167,40 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uIsWhiteWorld = this.getUniformLocation("uIsWhiteWorld");
 		
 		
-		if (GLProxy.getInstance().vertexAttributeBufferBindingSupported)
-		{
-			this.vao = new GlVertexAttributePostGL43(); // also binds AbstractVertexAttribute
-		}
-		else
-		{
-			this.vao = new GlVertexAttributePreGL43(); // also binds AbstractVertexAttribute
-		}
-		this.vao.bind();
+		this.noOffsetVao = createVao(EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE);
+		this.recordVao = LWJGL.glGenVertexArrays();
+		this.recordTexture = LWJGL.glGenTextures();
+		
+		this.init = true;
+	}
+	private static GlAbstractVertexAttribute createVao(EDhApiTerrainVertexFormat vertexFormat)
+	{
+		GlAbstractVertexAttribute vao = GLProxy.getInstance().vertexAttributeBufferBindingSupported
+			? new GlVertexAttributePostGL43() // also binds AbstractVertexAttribute
+			: new GlVertexAttributePreGL43(); // also binds AbstractVertexAttribute
+		vao.bind();
 		
 		// short: x, y, z, meta
 		//      meta: byte skylight, byte blocklight, byte microOffset
-		this.vao.setVertexAttribute(0, 0, GlVertexPointer.addUnsignedShortsPointer(4, false, true));
+		vao.setVertexAttribute(0, 0, GlVertexPointer.addUnsignedShortsPointer(4, false, true));
 		// byte: r, g, b, a
-		this.vao.setVertexAttribute(0, 1, GlVertexPointer.addUnsignedBytesPointer(4, true, false));
+		vao.setVertexAttribute(0, 1, GlVertexPointer.addUnsignedBytesPointer(4, true, false));
 		// byte: iris material ID, normal index, 2 spacers
-		this.vao.setVertexAttribute(0, 2, GlVertexPointer.addUnsignedBytesPointer(4, true, true));
+		vao.setVertexAttribute(0, 2, GlVertexPointer.addUnsignedBytesPointer(4, true, true));
 		
 		try
 		{
-			int vertexByteCount = GlLodVertexFormat.DH_VERTEX_FORMAT.getByteSize();
-			this.vao.completeAndCheck(vertexByteCount);
+			vao.completeAndCheck(vertexFormat.bytesPerVertex);
 		}
 		catch (RuntimeException e)
 		{
-			System.out.println(GlLodVertexFormat.DH_VERTEX_FORMAT);
+			System.out.println(vertexFormat);
 			throw e;
 		}
 		
 		// unbinding here is necessary to fix an issue when running on Legacy GL
-		this.vao.unbind();
-		
-		this.init = true;
+		vao.unbind();
+		return vao;
 	}
 	
 	//endregion
@@ -202,28 +217,65 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	{
 		this.tryInit();
 		super.bind();
-		this.vao.bind();
+		if (this.usesQuadRecords())
+		{
+			LWJGL.glBindVertexArray(this.recordVao);
+		}
+		else
+		{
+			this.noOffsetVao.bind();
+		}
 	}
 	@Override
 	public void unbind()
 	{
 		super.unbind();
-		this.vao.unbind();
+		if (this.usesQuadRecords())
+		{
+			LWJGL.glBindVertexArray(0);
+			LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
+			LWJGL.glActiveTexture(GL13.GL_TEXTURE0);
+		}
+		else
+		{
+			this.noOffsetVao.unbind();
+		}
 	}
+	
+	private boolean usesQuadRecords() 
+	{ return this.vertexFormat == EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
 	
 	@Override
 	public void free()
 	{
-		this.vao.free();
+		this.noOffsetVao.free();
+		LWJGL.glDeleteVertexArrays(this.recordVao);
+		LWJGL.glDeleteTextures(this.recordTexture);
 		super.free();
 	}
 	
 	@Override
-	public void bindVertexBuffer(int vbo) { this.vao.bindBufferToAllBindingPoints(vbo); }
+	public void bindVertexBuffer(int vbo)
+	{
+		if (this.usesQuadRecords())
+		{
+			// quad records are read as a texture buffer
+			LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, this.recordTexture);
+			LWJGL.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RGBA32UI, vbo);
+		}
+		else
+		{
+			this.noOffsetVao.bindBufferToAllBindingPoints(vbo);
+		}
+	}
 	
 	@Override
 	public void fillUniformData(DhApiRenderParam renderParameters)
 	{
+		this.vertexFormat = renderParameters.renderDefinition.getTerrainVertexFormat();
+		
 		DhMat4f combinedMatrix = new DhMat4f(renderParameters.dhProjectionMatrix);
 		combinedMatrix.multiply(renderParameters.dhModelViewMatrix);
 		
@@ -234,6 +286,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.setUniform(this.uMircoOffset, 0.01f); // 0.01 block offset
 		
 		this.setUniform(this.uLightMap, LightMapWrapper.GL_DH_BOUND_INDEX);
+		this.setUniform(this.uQuadRecords, GL_RECORD_BOUND_INDEX);
+		this.setUniform(this.uModelQuadTable, GlModelQuadTable.GL_BOUND_INDEX);
 		
 		boolean texturedLodsEnabled = Config.Client.Advanced.Graphics.Texture.enableTexturedLods.get();
 		if (texturedLodsEnabled)
@@ -319,9 +373,11 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	//region
 	
 	public void render(
-		RenderParam renderEventParam, boolean opaquePass,
+		RenderParam renderEventParam, EDhApiTerrainRenderPass renderPass,
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers)
 	{
+		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
+		
 		//=======================//
 		// debug wireframe setup //
 		//=======================//
@@ -372,37 +428,48 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			// https://github.com/IrisShaders/Iris/blob/1.21.9/common/src/main/java/net/irisshaders/iris/compat/dh/LodRendererEvents.java#L346
 			GLMC.enableFaceCulling();
 		}
+
+		// bound per pass since uploads can recreate it
+		GlModelQuadTable.INSTANCE.bind();
 		
 		
 		if (bufferContainers != null)
 		{
 			for (int lodIndex = 0; lodIndex < bufferContainers.size(); lodIndex++)
 			{
-				IDhApiTerrainBufferContainer apiBufferContainer = bufferContainers.get(lodIndex); 
-				LodBufferContainer bufferContainer = (LodBufferContainer)apiBufferContainer;
-				if (!bufferContainer.buffersUploaded)
-				{
-					// make sure we don't accidentally try
-					// rendering a buffer that is (or is going to be) freed 
-					continue;
-				}
+				// the containers are sorted near to far, transparent LODs need to be drawn far to near
+				// so closer transparent LODs don't depth-cull the ones behind them
+				int containerIndex = opaquePass ? lodIndex : (bufferContainers.size() - 1 - lodIndex);
+				IDhApiTerrainBufferContainer apiBufferContainer = bufferContainers.get(containerIndex);
 				
 				// set uniforms and fire events
 				{
+					DhApiVec3i minCornerBlockPos = apiBufferContainer.getMinCornerBlockPos();
 					DhVec3d camPos = renderEventParam.exactCameraPosition;
 					MODEL_POS.set(
-						(float) (bufferContainer.minCornerBlockPos.getX() - camPos.x),
-						(float) (bufferContainer.minCornerBlockPos.getY() - camPos.y),
-						(float) (bufferContainer.minCornerBlockPos.getZ() - camPos.z));
+						(float) (minCornerBlockPos.x - camPos.x),
+						(float) (minCornerBlockPos.y - camPos.y),
+						(float) (minCornerBlockPos.z - camPos.z));
 					BEFORE_BUFFER_RENDER_EVENT_PARAM.update(renderEventParam, MODEL_POS);
 					
 					GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.bind();
 					GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.setModelOffsetPos(MODEL_POS);
 					
 					ApiEventInjector.INSTANCE.fireAllEvents(DhApiBeforeBufferRenderEvent.class, BEFORE_BUFFER_RENDER_EVENT_PARAM);
+					BEFORE_BUFFER_RENDER_EVENT_PARAM.clearLevelReferences();
 				}
 				
-				IDhApiVertexBufferWrapper[] vertexBuffers = (opaquePass ? bufferContainer.getVboOpaqueWrappers() : bufferContainer.getVboTransparentWrappers());
+				IDhApiVertexBufferWrapper[] vertexBuffers;
+				if (!opaquePass)
+				{
+					vertexBuffers = apiBufferContainer.getVboTransparentWrappers();
+				}
+				else
+				{
+					vertexBuffers = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
+						? apiBufferContainer.getVboWithoutSsaoWrappers() 
+						: apiBufferContainer.getVboOpaqueWrappers();
+				}
 				for (int vboIndex = 0; vboIndex < vertexBuffers.length; vboIndex++)
 				{
 					GLVertexBuffer vbo = (GLVertexBuffer) vertexBuffers[vboIndex];
@@ -453,6 +520,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 				}
 			}
 		}
+
+		GlModelQuadTable.INSTANCE.unbind();
 		
 		
 		

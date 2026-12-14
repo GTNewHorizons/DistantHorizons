@@ -11,7 +11,6 @@ import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexFormat;
 #else
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
@@ -19,7 +18,14 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.*;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.vertex.VertexFormat;
+#elif MC_VER <= MC_26_3_0
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
 #endif
 
 import com.seibel.distanthorizons.common.render.blaze.wrappers.BlazeVertexFormatBuilder;

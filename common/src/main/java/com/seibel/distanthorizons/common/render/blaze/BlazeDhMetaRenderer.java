@@ -19,6 +19,19 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRen
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiMetaRenderer;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 
+#if MC_VER <= MC_26_3_0
+#else
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.seibel.distanthorizons.common.render.blaze.apply.BlazeDhMcCompositeRenderer;
+import com.seibel.distanthorizons.common.render.blaze.wrappers.RenderPassWrapper;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.material.FogType;
+import org.joml.Vector4f;
+#endif
+
 import java.awt.*;
 
 public class BlazeDhMetaRenderer implements IDhApiMetaRenderer
@@ -77,13 +90,23 @@ public class BlazeDhMetaRenderer implements IDhApiMetaRenderer
 	}
 	
 	@Override
-	public void runRenderPassCleanup(DhApiRenderParam renderParams) {}
+	public void runRenderPassCleanup(DhApiRenderParam renderParams)
+	{
+		BlazeDhCrosshairDepthReader.INSTANCE.tryRead(this.dhDepthTextureWrapper, renderParams);
+	}
 	
 	@Override
 	public void copyToMcTexture(DhApiRenderParam renderParams)
 	{
+		#if MC_VER <= MC_26_3_0
 		this.mcColorTextureWrapper.tryWrap(MinecraftRenderWrapper.INSTANCE.getRenderTarget().getColorTexture());
 		BlazeDhCopyRenderer.INSTANCE.render(this.dhColorTextureWrapper, this.mcColorTextureWrapper);
+		#else
+		// MC 26.4 clears its color/depth and renders the sky inside its main render pass,
+		// so DH has to be composited into that pass later
+		// (see MixinLevelRenderer and BlazeDhMcCompositeRenderer)
+		BlazeDhMcCompositeRenderer.INSTANCE.uploadUniforms(renderParams);
+		#endif
 	}
 	
 	//endregion
@@ -95,11 +118,47 @@ public class BlazeDhMetaRenderer implements IDhApiMetaRenderer
 	//================//
 	//region
 	
+	#if MC_VER > MC_26_3_0
+	private void renderMcSky()
+	{
+		LevelRenderState levelRenderState = MinecraftRenderWrapper.INSTANCE.getLevelRenderState();
+		CameraRenderState cameraRenderState = levelRenderState.cameraRenderState;
+		Vector4f fogColor = cameraRenderState.fogData.color;
+		this.dhColorTextureWrapper.clearColor(ColorUtil.argbToInt(fogColor.w, fogColor.x, fogColor.y, fogColor.z));
+
+		// same checks as LevelRenderer.shouldRenderSky()
+		if (cameraRenderState.fogData.shouldCreateBossFog
+			|| cameraRenderState.fogType == FogType.POWDER_SNOW
+			|| cameraRenderState.fogType == FogType.LAVA
+			|| cameraRenderState.entityRenderState.doesMobEffectBlockSky
+			|| levelRenderState.skyRenderState.skybox == DimensionType.Skybox.NONE)
+		{
+			return;
+		}
+
+		SkyRenderer skyRenderer = MinecraftRenderWrapper.INSTANCE.getSkyRenderer();
+		skyRenderer.prepare(levelRenderState.skyRenderState);
+		try (RenderPassWrapper renderPassWrapper = new RenderPassWrapper(
+			this::getSkyRenderPassName,
+			this.dhColorTextureWrapper,
+			this.dhDepthTextureWrapper))
+		{
+			RenderSystem.bindDefaultUniforms(renderPassWrapper.getRenderPass());
+			skyRenderer.render(levelRenderState.skyRenderState, renderPassWrapper.getRenderPass(), fogColor);
+		}
+	}
+	private String getSkyRenderPassName() { return "distantHorizons:McSkyRenderer"; }
+	#endif
+
 	@Override
 	public void clearDhDepthAndColorTextures(DhApiRenderParam renderParams)
 	{
 		this.dhDepthTextureWrapper.clearDepth(renderParams.renderDefinition.getDepthDirection().farDepth);
 		
+		#if MC_VER > MC_26_3_0
+		// MC 26.4 draws its sky after DH renders
+		this.renderMcSky();
+		#else
 		Color color = MC_RENDER.getSkyColor();
 		
 		this.dhColorTextureWrapper.clearColor(
@@ -112,6 +171,7 @@ public class BlazeDhMetaRenderer implements IDhApiMetaRenderer
 				color.getBlue()
 			)
 		);
+		#endif
 	}
 	
 	//endregion

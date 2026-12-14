@@ -558,11 +558,17 @@ public final class DhChunkGenerator implements IChunkGenerator
 					
 					try
 					{
+						WorldGenStructFeatManager.setThreadLocalOverride(genEvent.threadedParam.structFeatManager);
+						
 						this.generateDirect(genEvent, chunkWrapperList, region);
 					}
 					catch (InterruptedException e)
 					{
 						throw new CompletionException(e);
+					}
+					finally
+					{
+						WorldGenStructFeatManager.clearThreadOverride();
 					}
 				}
 			}
@@ -847,6 +853,8 @@ public final class DhChunkGenerator implements IChunkGenerator
 			genEventIter.remove();
 		}
 		
+		
+		this.internalServerGenerator.close();
 		
 		#if MC_VER > MC_1_12_2
 		this.chunkFileReader.close();

@@ -9,9 +9,12 @@ public class BlazeVertexFormatBuilder {}
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
-#else
+#elif MC_VER <= MC_26_3_0
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 #endif
 
 public class BlazeVertexFormatBuilder

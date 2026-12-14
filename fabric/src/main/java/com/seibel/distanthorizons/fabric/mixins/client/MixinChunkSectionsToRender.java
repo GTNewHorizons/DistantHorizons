@@ -129,7 +129,7 @@ public class MixinChunkSectionsToRender
 	//endregion
 }
 
-#else
+#elif MC_VER <= MC_26_3_0
 
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -194,5 +194,15 @@ public class MixinChunkSectionsToRender
 	}
 	
 }
+
+#else
+
+import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Mixin;
+
+/** not needed, Iris handles their own injection points now */
+@Mixin(Entity.class)
+public class MixinChunkSectionsToRender
+{}
 
 #endif

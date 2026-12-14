@@ -60,9 +60,13 @@ import net.minecraft.client.renderer.RenderPipelines;
 #elif MC_VER <= MC_1_21_11
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
-#else
+#elif MC_VER <= MC_26_3_0
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+#else
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 #endif
 
 #if MC_VER <= MC_1_12_2
@@ -167,12 +171,12 @@ public class TexturedButtonWidget
 	{
 		if (this.visible)
 		{
-			this.hovered =
+			this.field_146123_n = // hovered
 				mouseX >= this.xPosition
 					&& mouseY >= this.yPosition
 					&& mouseX < this.xPosition + this.width
 					&& mouseY < this.yPosition + this.height;
-			int hoverState = this.getHoverState(this.hovered);
+			int hoverState = this.getHoverState(this.field_146123_n);
 			
 			LWJGL.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
 			LWJGL.glEnable(GL11.GL_BLEND);
@@ -193,7 +197,7 @@ public class TexturedButtonWidget
 			}
 			
 			mc.getTextureManager().bindTexture(this.textureResourceLocation);
-			drawModalRectWithCustomSizedTexture(this.xPosition, this.yPosition, this.u, this.v + (this.hoveredVOffset * this.getIconHoverState(this.hovered)), this.width, this.height, this.textureWidth, this.textureHeight);
+			func_146110_a(this.xPosition, this.yPosition, this.u, this.v + (this.hoveredVOffset * this.getIconHoverState(this.field_146123_n)), this.width, this.height, this.textureWidth, this.textureHeight); // drawModalRectWithCustomSizedTexture
 		}
 	}
 	private int getIconHoverState(boolean mouseOver)
@@ -415,7 +419,7 @@ public class TexturedButtonWidget
 			this.textureWidth, this.textureHeight);
 	}
 	
-	#else
+	#elif MC_VER <= MC_26_3_0
 	@Override
 	protected void extractContents(GuiGraphicsExtractor matrices, int mouseX, int mouseY, float delta)
 	{
@@ -440,6 +444,36 @@ public class TexturedButtonWidget
 				this.u, this.v + (this.hoveredVOffset * i),
 				this.width, this.height,
 				this.textureWidth, this.textureHeight);
+	}
+	
+	#else
+	@Override protected void extractContents(GuiGraphicsExtractor matrices)
+	{
+		if (this.renderBackground)
+		{
+			boolean isHoveredOrFocused = this.isHovered() || this.isFocused();
+			
+			matrices.blitSprite(
+				GuiPipeline.TEXTURED,
+				SPRITES.get(this.active, isHoveredOrFocused),
+				this.getX(), this.getY(),
+				this.getWidth(), this.getHeight());
+			
+			
+		}
+		
+		// Renders the sprite
+		int i = 0;
+		if (!this.active)        { i = 2; }
+		else if (this.isHovered) { i = 1; }
+		
+		matrices.blit(
+			GuiPipeline.TEXTURED,
+			this.textureResourceLocation,
+			this.getX(), this.getY(),
+			this.u, this.v + (this.hoveredVOffset * i),
+			this.width, this.height,
+			this.textureWidth, this.textureHeight);
 	}
 	#endif
 	

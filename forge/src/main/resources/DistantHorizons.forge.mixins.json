@@ -8,7 +8,8 @@
         "server.MixinTFChunkGenerator",
         "server.MixinChunkMap",
         "server.MixinServerPlayer",
-        "server.MixinEntity"
+        "server.MixinEntity",
+        "server.MixinServerLevelStructureManager"
     ],
     "client": [
         "client.MixinClientPacketListener",

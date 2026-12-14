@@ -14,8 +14,18 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 
+#if MC_VER <= MC_26_3_0
 import static com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg;
 import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
+#else
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
+
+import static net.minecraft.commands.arguments.DoubleArgument.doubleArg;
+import static net.minecraft.commands.arguments.IntegerArgument.integer;
+#endif
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 #endif
@@ -117,10 +127,17 @@ public class ConfigCommand extends AbstractDhCommand
 	#else
 	
 	private static final List<CommandArgumentData<?>> commandArguments = Arrays.asList(
+			#if MC_VER <= MC_26_3_0
 			new CommandArgumentData<>(Integer.class, configEntry -> integer(configEntry.getMin(), configEntry.getMax()), IntegerArgumentType::getInteger),
 			new CommandArgumentData<>(Double.class, configEntry -> doubleArg(configEntry.getMin(), configEntry.getMax()), DoubleArgumentType::getDouble),
 			new CommandArgumentData<>(Boolean.class, BoolArgumentType::bool, BoolArgumentType::getBool),
 			new CommandArgumentData<>(String.class, StringArgumentType::string, StringArgumentType::getString)
+			#else
+			new CommandArgumentData<>(Integer.class, configEntry -> integer(configEntry.getMin(), configEntry.getMax()), IntegerArgument::getInteger),
+			new CommandArgumentData<>(Double.class, configEntry -> doubleArg(configEntry.getMin(), configEntry.getMax()), DoubleArgument::getDouble),
+			new CommandArgumentData<>(Boolean.class, BooleanArgument::bool, BooleanArgument::getBool),
+			new CommandArgumentData<>(String.class, StringArgument::string, StringArgument::getString)
+			#endif
 	);
 	
 	/**
