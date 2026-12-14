@@ -12,7 +12,8 @@ group = modGroup
 version = version.toString().replaceFirst(/^v/, '')
 ext.modVersion = version.toString()
 
-def sourceName = "${modName}-${dhLoader}-${dhProps.mod_version}-${minecraftVersion}"
+// settings.gradle overrides DH's mod_version with the git tag, fall back to dh/'s own
+def sourceName = "${modName}-${dhLoader}-${gradle.ext.dhModVersion ?: dhProps.mod_version}-${minecraftVersion}"
 
 // The publishers want TaskProvider<Jar>, but the jars are DH's -- clear Jar's own
 // packaging action and copy them byte-for-byte instead.
