@@ -143,8 +143,9 @@ void main()
         vec3 clampedColor = clamp(fragColor.rgb * (tile.rgb * 2.0), 0.0, 1.0);
         fragColor.rgb = mix(fragColor.rgb, clampedColor, tile.a);
         
-        // transparent faces use the texture's opacity
-        if (fragColor.a < 1.0)
+        // transparent faces use the texture's opacity,
+        // opaque faces can interpolate to slightly below 1.0 on some GPUs
+        if (fragColor.a < 254.5 / 255.0)
         {
             fragColor.a = tile.a;
         }
