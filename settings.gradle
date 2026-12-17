@@ -27,4 +27,24 @@ if (!projectProps.containsKey('mcVer')) {
     gradle.startParameter.setProjectProperties(projectProps)
 }
 
+// DH's version comes from the latest git tag rather than the hardcoded one in dh/.
+// mod_version covers DH's gradle side, gradle/dh-patches.gradle patches
+// ModInfo.VERSION at compile time.
+if (!projectProps.containsKey('mod_version')) {
+    def describe = providers.exec {
+        commandLine 'git', 'describe', '--tags', '--abbrev=0'
+        ignoreExitValue = true
+    }
+    if (describe.result.get().exitValue == 0) {
+        def dhVersion = describe.standardOutput.asText.get().trim()
+        projectProps.put('mod_version', dhVersion.replaceFirst(/^v/, ''))
+        gradle.startParameter.setProjectProperties(projectProps)
+    }
+}
+// This build loaded its project properties before settings ran, so build.gradle
+// can't see the mod_version set above. Hand it over through gradle.ext instead.
+gradle.ext.dhModVersion = projectProps.get('mod_version')
+// The init script list is read-only by now (addInitScript throws), so replace it.
+gradle.startParameter.setInitScripts(gradle.startParameter.initScripts + file('gradle/dh-patches.gradle'))
+
 includeBuild('dh')
