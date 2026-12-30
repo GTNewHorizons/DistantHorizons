@@ -117,7 +117,7 @@ public class DhWorldGenerator implements IDhApiWorldGenerator
 		if (Config.Common.WorldGenerator.generatorPlan.get().surfaceGenEnabled)
 		{
 			// we can generate any LOD detail level
-			return (byte) (LodUtil.BLOCK_DETAIL_LEVEL + 12);
+			return FullDataSourceProviderV2.ROOT_SECTION_DETAIL_LEVEL;
 		}
 		else
 		{

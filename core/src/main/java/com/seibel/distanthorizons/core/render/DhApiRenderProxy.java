@@ -333,7 +333,7 @@ public class DhApiRenderProxy implements IDhApiRenderProxy
 	public String getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat vertexFormat)
 	{
 		// per-vertex formats don't need decoding
-		if (vertexFormat != EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META)
+		if (vertexFormat != EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META)
 		{
 			return null;
 		}

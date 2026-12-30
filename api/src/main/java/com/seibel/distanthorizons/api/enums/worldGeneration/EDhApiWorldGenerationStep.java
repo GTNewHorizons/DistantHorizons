@@ -28,6 +28,7 @@ package com.seibel.distanthorizons.api.enums.worldGeneration;
  * BIOMES, <br>
  * NOISE, <br>
  * SURFACE, <br>
+ * ROUGH_FEATURES, <br>
  * CARVERS, <br>
  * LIQUID_CARVERS, <br>
  * TERRAIN, <br>
@@ -40,6 +41,8 @@ package com.seibel.distanthorizons.api.enums.worldGeneration;
  */
 public enum EDhApiWorldGenerationStep
 {
+	// Internal TODO: multiply all values by 10 and migrate the old data over so we can put new gen steps in-between existing ones 
+	
 	/** 
 	 * Only used for server-side retrieval or other non-native data sources.
 	 * This denotes that the given datasource was created using lower quality LOD data from above it in the quad tree. <br>
@@ -53,9 +56,24 @@ public enum EDhApiWorldGenerationStep
 	STRUCTURE_REFERENCE(2, "structure_reference"),
 	BIOMES(3, "biomes"),
 	NOISE(4, "noise"),
-	
 	SURFACE(5, "surface"),
+	
 	CARVERS(6, "carvers"),
+	/**
+	 * Only used by DH's rough surface generator. <br><br>
+	 *
+	 * This is below {@link #FEATURES} so chunk generation
+	 * will still replace it, while higher than {@link #SURFACE} so block models (ie grass)
+	 * will render. <br>
+	 *
+	 * Shares its value with {@link #CARVERS} since there isn't room between
+	 * {@link #SURFACE} and {@link #FEATURES}
+	 * and changing the existing values would break saved data.
+	 *
+	 * @since API 7.4.0
+	 */
+	ROUGH_FEATURES(6, "rough_features"),
+	
 	LIQUID_CARVERS(7, "liquid_carvers"),
 	/**
 	 * replaced surface, carvers, and liquid carvers in MC 26.3+ 

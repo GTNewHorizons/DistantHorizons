@@ -27,6 +27,9 @@ public class QuadTreeTickNodeHolder
 	private final HashSet<QuadNode<LodRenderSection>> nodesToDisable = new HashSet<>();
 	private final ArrayList<QuadNode<LodRenderSection>> nodesToEnableDeleteChildrenList = new ArrayList<>();
 	
+	/** hidden nodes that are missing terrain */
+	private final ArrayList<QuadNode<LodRenderSection>> hiddenNodesForWorldGen = new ArrayList<>();
+
 	/** 
 	 * not included in {@link #clear()} to allow for use on the {@link LodQuadTree}'s
 	 * queuing thread.
@@ -53,6 +56,7 @@ public class QuadTreeTickNodeHolder
 		this.nodesToEnable.clear();
 		this.nodesToDisable.clear();
 		this.nodesToEnableDeleteChildrenList.clear();
+		this.hiddenNodesForWorldGen.clear();
 	}
 	
 	
@@ -124,14 +128,19 @@ public class QuadTreeTickNodeHolder
 		}
 	}
 	public ArrayList<QuadNode<LodRenderSection>> getEnableDeleteChildrenNodes() { return this.nodesToEnableDeleteChildrenList; }
+
+
+	// world gen
+	public void addHiddenWorldGenNode(QuadNode<LodRenderSection> node) { this.hiddenNodesForWorldGen.add(node); }
 	public ArrayList<QuadNode<LodRenderSection>> getWorldGenNodesNearToFar(DhBlockPos2D centerPos) 
 	{
 		this.quadNodeNearComparator.centerPos = centerPos;
-		this.nodesToEnableDeleteChildrenList.sort(this.quadNodeNearComparator);
 		
 		// this 
 		this.nodesForWorldGen.clear();
 		this.nodesForWorldGen.addAll(this.nodesToEnableDeleteChildrenList);
+		this.nodesForWorldGen.addAll(this.hiddenNodesForWorldGen);
+		this.nodesForWorldGen.sort(this.quadNodeNearComparator);
 		
 		return this.nodesForWorldGen;
 	}

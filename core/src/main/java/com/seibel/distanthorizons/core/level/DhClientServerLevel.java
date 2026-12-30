@@ -25,6 +25,8 @@ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 import com.seibel.distanthorizons.core.file.structure.ISaveStructure;
 import com.seibel.distanthorizons.core.multiplayer.server.ServerPlayerStateManager;
+import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
+import com.seibel.distanthorizons.core.render.CameraZoom;
 import com.seibel.distanthorizons.core.render.RenderBufferHandler;
 import com.seibel.distanthorizons.core.render.renderer.GenericRenderHandler;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
@@ -86,6 +88,9 @@ public class DhClientServerLevel extends AbstractDhServerLevel implements IDhCli
 		
 		this.clientside.clientTick();
 	}
+
+	@Override
+	public DhBlockPos2D getTargetPosForGeneration() { return CameraZoom.INSTANCE.getTargetBlockPos(super.getTargetPosForGeneration()); }
 	
 	//endregion
 	

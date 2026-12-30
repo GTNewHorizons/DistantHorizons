@@ -166,7 +166,8 @@ public abstract class AbstractDhServerLevel extends AbstractDhLevel implements I
 					return;
 				}
 
-				if (!Config.Common.WorldGenerator.generatorPlan.get().surfaceGenEnabled
+				if (!Config.Server.savedLodsOnly.get()
+					&& !Config.Common.WorldGenerator.generatorPlan.get().surfaceGenEnabled
 					&& DhSectionPos.getDetailLevel(message.sectionPos) > DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL)
 				{
 					message.sendResponse(new SectionRequiresSplittingException("Only full chunks are supported by the server generator plan"));

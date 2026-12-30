@@ -19,12 +19,14 @@
 
 package com.seibel.distanthorizons.core.wrapperInterfaces.block;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockColorOverrideEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockModelOverrideEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockTextureOverrideEvent;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.util.LodUtil;
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
 
@@ -134,6 +136,9 @@ public interface IBlockStateWrapper extends IDhApiBlockStateWrapper
 	 * by {@link DhApiBlockModelOverrideEvent}
 	 */
 	boolean allowApiModelOverride();
+	/** null if the API didn't set a pass */
+	@Nullable
+	EDhApiTerrainRenderPass getRenderPassOverride();
 	
 	Color getMapColor();
 	Color getBeaconTintColor();
