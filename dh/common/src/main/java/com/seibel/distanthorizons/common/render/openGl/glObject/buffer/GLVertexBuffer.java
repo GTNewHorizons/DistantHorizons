@@ -27,7 +27,9 @@ import com.seibel.distanthorizons.common.render.openGl.glObject.GLProxy;
 import com.seibel.distanthorizons.common.render.openGl.terrain.GlBlockTextureAtlas;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IndexBufferBuilder;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
+import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IQuadFaceRangeHolder;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
+import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.QuadFaceRanges;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
@@ -47,7 +49,7 @@ import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
  * @author James Seibel
  * @version 11-20-2021
  */
-public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrapper
+public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrapper, IQuadFaceRangeHolder
 {
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
 	private static final GlBlockTextureAtlas.PixelUploadGlState UPLOAD_GL_STATE = new GlBlockTextureAtlas.PixelUploadGlState();
@@ -66,6 +68,12 @@ public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrappe
 	/** holds the quad records */
 	private int recordTextureId = 0;
 	public int getRecordTextureId() { return this.recordTextureId; }
+	
+	private QuadFaceRanges faceRanges = null;
+	@Override
+	public void setFaceRanges(QuadFaceRanges faceRanges) { this.faceRanges = faceRanges; }
+	/** null if everything has to be drawn */
+	public QuadFaceRanges getFaceRanges() { return this.faceRanges; }
 
 	
 	private GlQuadIndexBuffer quadIBO = null;

@@ -250,6 +250,12 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		//=============//
 		//region	
 		
+		// goes through every quad, so not on the render thread
+		int bytesPerVertex = vertexFormat.bytesPerVertex;
+		QuadFaceRanges[] opaqueFaceRanges = getFaceRanges(opaqueBuffers, bytesPerVertex);
+		QuadFaceRanges[] transparentFaceRanges = getFaceRanges(transparentBuffers, bytesPerVertex);
+		QuadFaceRanges[] withoutSsaoFaceRanges = getFaceRanges(withoutSsaoBuffers, bytesPerVertex);
+		
 		CompletableFuture<Void> createFuture = new CompletableFuture<Void>();
 		RenderThreadTaskHandler.INSTANCE.queueRunningOnRenderThread("LodBufferContainer Setup", () ->
 		{
@@ -303,10 +309,9 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		});
 		createFuture.thenRun(() ->
 		{
-			int bytesPerVertex = bufferContainer.vertexFormat.bytesPerVertex;
-			CompletableFuture<Void> opaqueFuture = uploadBuffersAsync(future, bufferContainer.vboOpaqueWrappers, opaqueBuffers, opaqueIndexBuffers, bytesPerVertex);
-			CompletableFuture<Void> transparentFuture = uploadBuffersAsync(future, bufferContainer.vboTransparentWrappers, transparentBuffers, transparentIndexBuffers, bytesPerVertex);
-			CompletableFuture<Void> withoutSsaoFuture = uploadBuffersAsync(future, bufferContainer.vboWithoutSsaoWrappers, withoutSsaoBuffers, withoutSsaoIndexBuffers, bytesPerVertex);
+			CompletableFuture<Void> opaqueFuture = uploadBuffersAsync(future, bufferContainer.vboOpaqueWrappers, opaqueBuffers, opaqueIndexBuffers, opaqueFaceRanges, bytesPerVertex);
+			CompletableFuture<Void> transparentFuture = uploadBuffersAsync(future, bufferContainer.vboTransparentWrappers, transparentBuffers, transparentIndexBuffers, transparentFaceRanges, bytesPerVertex);
+			CompletableFuture<Void> withoutSsaoFuture = uploadBuffersAsync(future, bufferContainer.vboWithoutSsaoWrappers, withoutSsaoBuffers, withoutSsaoIndexBuffers, withoutSsaoFaceRanges, bytesPerVertex);
 			CompletableFuture<Void> uploadFuture = CompletableFuture.allOf(opaqueFuture, transparentFuture, withoutSsaoFuture);
 			uploadFuture.exceptionally((Throwable e) ->
 			{
@@ -396,11 +401,22 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 		}
 	}
 	
+	private static QuadFaceRanges[] getFaceRanges(ArrayList<ByteBuffer> vertexBuffers, int bytesPerVertex)
+	{
+		QuadFaceRanges[] faceRanges = new QuadFaceRanges[vertexBuffers.size()];
+		for (int i = 0; i < faceRanges.length; i++)
+		{
+			faceRanges[i] = QuadFaceRanges.of(vertexBuffers.get(i), bytesPerVertex);
+		}
+		return faceRanges;
+	}
+	
 	/** Index buffers should be null if {@link IMinecraftRenderWrapper#useSingleIbo()} returns true. */
 	private static CompletableFuture<Void> uploadBuffersAsync(
 		CompletableFuture<LodBufferContainer> parentFuture,
 		IDhApiVertexBufferWrapper[] vboWrappers, 
 		ArrayList<ByteBuffer> vertexBuffers, @Nullable ArrayList<ByteBuffer> indexBuffers,
+		QuadFaceRanges[] faceRangesByBuffer,
 		int bytesPerVertex
 		)
 	{
@@ -424,6 +440,7 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 			@Nullable final ByteBuffer finalIndexBuffer = (indexBuffers != null) ? indexBuffers.get(vboIndex) : null;
 			
 			final int finalVertexCount = vertexByteBufferToVertexCount(finalVertexBuffer, bytesPerVertex);
+			@Nullable final QuadFaceRanges faceRanges = faceRangesByBuffer[vboIndex];
 			
 			
 			
@@ -448,6 +465,10 @@ public class LodBufferContainer implements IDhApiTerrainBufferContainer, AutoClo
 					}
 					
 					finalVboWrapper.uploadVertexBuffer(finalVertexBuffer, finalVertexCount);
+					if (finalVboWrapper instanceof IQuadFaceRangeHolder)
+					{
+						((IQuadFaceRangeHolder) finalVboWrapper).setFaceRanges(faceRanges);
+					}
 					vertexUploadFuture.complete(null);
 				}
 				catch (Exception e)
