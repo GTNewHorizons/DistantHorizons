@@ -150,7 +150,8 @@ public class FullDataToRenderDataTransformer
 					LongArrayList dataColumn = fullDataSource.getColumnAtRelPos(x, z);
 					
 					// old LODs stretched models down, they're read as surface until regenerated
-					if (fullDataSource.columnGenerationSteps.getByte(FullDataSourceV2.relativePosToIndex(x, z)) < EDhApiWorldGenerationStep.FEATURES.value)
+					// and rough surface columns only have models if they were generated with rough features (IE grass)
+					if (fullDataSource.columnGenerationSteps.getByte(FullDataSourceV2.relativePosToIndex(x, z)) < EDhApiWorldGenerationStep.ROUGH_FEATURES.value)
 					{
 						columnSource.disableModelsInColumn(x, z);
 					}
@@ -642,69 +643,96 @@ public class FullDataToRenderDataTransformer
 				block = water;
 			}
 			
-			boolean ignoreBlock = blockStatesToIgnore.contains(block);
-			boolean caveBlock = caveBlockStatesToIgnore.contains(block);
-			if (caveBlock
-				// caves also ignore transparent/non-solid blocks (IE grass and plants) without each being defined
-				|| !block.isSolid()
-				|| block.isLiquid()
-				|| block.getOpacity() < LodUtil.BLOCK_FULLY_OPAQUE
-				|| isDrawnAsModel(block, modelsInThisColumn))
+			// cave culling
 			{
-				if (caveCullingEnabled
-					// assume this data point is underground if it has no sky-light
-					&& skyLight == LodUtil.MIN_MC_LIGHT
-					// ignore caves above a certain height to prevent floating islands from having walls underneath them
-					&& topY < caveCullingMaxY
-					// cave culling shouldn't happen when at the top of the world
-					&& renderDataIndex != 0 && fullDataIndex != 0
-					// cave culling can't happen when at the bottom of the world
-					&& (fullDataIndex + 1) < fullColumnData.size())
+				int nextSkyLight = -1;
+				
+				boolean hasDatapointAbove = (fullDataIndex + 1) < fullColumnData.size();
+				if (hasDatapointAbove)
 				{
-					// we need to get the next sky/block lights because
-					// the air block here will always have a light of 0/0 due to only the top of the LOD's light being saved.
 					long nextFullData = fullColumnData.getLong(fullDataIndex + 1);
-					int nextSkyLight = FullDataPointUtil.getSkyLight(nextFullData);
-					
-					if (nextSkyLight == LodUtil.MIN_MC_LIGHT
-						&& ColorUtil.getAlpha(lastColor) == 255
-						&& !isDrawnAsModel(lastBlock, modelsInThisColumn))
-					{
-						// replace the previous block with new bottom
-						long columnData = renderColumnData.get(renderDataIndex - 1);
-						columnData = RenderDataPointUtil.setYMin(columnData, bottomY);
-						renderColumnData.set(renderDataIndex - 1, columnData);
-					}
-					
-					continue;
+					nextSkyLight = FullDataPointUtil.getSkyLight(nextFullData);
 				}
 				
-				
-				if (ignoreBlock)
+				boolean ignoreBlock = blockStatesToIgnore.contains(block);
+				boolean caveBlock = caveBlockStatesToIgnore.contains(block);
+				if (caveBlock
+					// caves also ignore transparent/non-solid blocks (IE grass and plants) without each being defined
+					|| !block.isSolid()
+					|| block.isLiquid()
+					|| block.getOpacity() < LodUtil.BLOCK_FULLY_OPAQUE
+					|| isDrawnAsModel(block, modelsInThisColumn))
 				{
-					// if this is the bottom datapoint
-					// save it so lighting appears properly for floating
-					// islands over the void
-					if (fullDataIndex == fullColumnData.size() - 1)
+					if (caveCullingEnabled
+						// assume this data point is underground if it has no sky-light
+						&& skyLight == LodUtil.MIN_MC_LIGHT
+						// ignore caves above a certain height to prevent floating islands from having walls underneath them
+						&& topY < caveCullingMaxY
+						// cave culling shouldn't happen when at the top of the world
+						&& renderDataIndex != 0 && fullDataIndex != 0
+						// cave culling can't happen when at the bottom of the world
+						&& hasDatapointAbove
+						// liquid/waterlogged blocks (IE coral fans) above lit water aren't in a cave,
+						// removing them would leave a hole in the water
+						&& !(block.isLiquid() && nextSkyLight != LodUtil.MIN_MC_LIGHT)
+					)
 					{
-						setVoidAir(
-							renderColumnData, renderDataIndex,
-							bottomY, blockHeight,
-							skyLight, blockLight
-						);
+						// we need to use the next sky/block lights because
+						// the air block here will always have a light of 0/0 due to only the top of the LOD's light being saved.
+						if (nextSkyLight == LodUtil.MIN_MC_LIGHT
+							&& ColorUtil.getAlpha(lastColor) == 255
+							&& !isDrawnAsModel(lastBlock, modelsInThisColumn))
+						{
+							// replace the previous block with new bottom
+							long columnData = renderColumnData.get(renderDataIndex - 1);
+							columnData = RenderDataPointUtil.setYMin(columnData, bottomY);
+							renderColumnData.set(renderDataIndex - 1, columnData);
+						}
+						else if (block.isLiquid())
+						{
+							// liquid/waterlogged blocks (IE coral fans) directly under water
+							// are filled with that water, otherwise they'd leave a hole in it
+							long columnData = renderColumnData.get(renderDataIndex - 1);
+							if (RenderDataPointUtil.getBlockMaterialId(columnData) == EDhApiBlockMaterial.WATER.index
+								&& RenderDataPointUtil.getYMin(columnData) == topY)
+							{
+								columnData = RenderDataPointUtil.setYMin(columnData, bottomY);
+								renderColumnData.set(renderDataIndex - 1, columnData);
+								// so any water below this block can merge with the stretched water
+								lastBottom = bottomY;
+							}
+						}
+						
+						continue;
 					}
 					
-					// this is a merged block and a cave block, so it shouldn't be rendered
+					
+					if (ignoreBlock)
+					{
+						// if this is the bottom datapoint
+						// save it so lighting appears properly for floating
+						// islands over the void
+						if (fullDataIndex == fullColumnData.size() - 1)
+						{
+							setVoidAir(
+								renderColumnData, renderDataIndex,
+								bottomY, blockHeight,
+								skyLight, blockLight
+							);
+						}
+						
+						// this is a merged block and a cave block, so it shouldn't be rendered
+						continue;
+					}
+				}
+				else if (ignoreBlock)
+				{
+					// this is an ignored block, but shouldn't be merged like a cave block
+					
+					// applying this sky light to the next block should prevent black spots for opaque covering blocks 
+					skylightToApplyToNextBlock = skyLight;
 					continue;
 				}
-			}
-			else if (ignoreBlock)
-			{
-				// this is an ignored block, but shouldn't be merged like a cave block
-				
-				// applying this sky light to the next block should prevent black spots for opaque covering blocks 
-				skylightToApplyToNextBlock = skyLight;
-				continue;
 			}
 			
 			
@@ -857,6 +885,14 @@ public class FullDataToRenderDataTransformer
 				}
 			}
 			
+			// don't draw invisible blocks
+			if (ColorUtil.getAlpha(color) == 0)
+			{
+				skylightToApplyToNextBlock = skyLight;
+				blocklightToApplyToNextBlock = blockLight;
+				continue;
+			}
+
 			// models aren't lit from the side by the sky light pass
 			if (skyLight == LodUtil.MIN_MC_LIGHT
 				&& isDrawnAsModel(block, modelsInThisColumn))

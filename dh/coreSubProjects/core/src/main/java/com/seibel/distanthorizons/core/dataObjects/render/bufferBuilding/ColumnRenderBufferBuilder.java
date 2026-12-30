@@ -429,12 +429,9 @@ public class ColumnRenderBufferBuilder
 			@Nullable BlockRenderSet topSet, @Nullable BlockRenderSet bottomSet,
 			AdjacentColumnSets adjColumnSets, @Nullable RenderDataBlockLookup modelBlockLookup)
 	{
-		long sectionPos = DhSectionPos.encode(detailLevel, renderSourceOffsetPosX, renderSourceOffsetPosZ);
-		
-		short blockWidth = (short) DhSectionPos.getDetailLevelWidthInBlocks(detailLevel);
-		short blockMinX = (short) DhSectionPos.getMinCornerBlockX(sectionPos);
+		short blockMinX = (short) renderSourceOffsetPosX;
 		short blockMinY = RenderDataPointUtil.getYMin(renderData);
-		short blockMinZ = (short) DhSectionPos.getMinCornerBlockZ(sectionPos);
+		short blockMinZ = (short) renderSourceOffsetPosZ;
 		short blockMaxY = (short) (RenderDataPointUtil.getYMax(renderData) - blockMinY);
 		
 		if (blockMaxY == 0)
@@ -579,7 +576,7 @@ public class ColumnRenderBufferBuilder
 		
 		ColumnBox.addBoxQuadsToBuilder(
 			quadBuilder, phantomArrayCheckout, clientLevelWrapper,
-			blockWidth, blockMaxY,
+			blockMaxY,
 			blockMinX, blockMinY, blockMinZ,
 			color, RenderDataPointUtil.getColor(renderData), // the raw datapoint colors is used for culling purposes and is handled separately to prevent culling issues when the color is modified
 			// a waterlogged model's box is water

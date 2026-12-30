@@ -21,12 +21,15 @@ package com.seibel.distanthorizons.core.util.objects;
 
 public class Reference<T>
 {
-	public T value;
+	public T value = null;
+	
 	
 	
 	public Reference() { }
 	
 	public Reference(T value) { this.value = value; }
+	
+	
 	
 	public T swap(T v)
 	{
@@ -35,6 +38,8 @@ public class Reference<T>
 		return old;
 	}
 	
-	public boolean isEmpty() { return value == null; }
+	public boolean isEmpty() { return this.value == null; }
+	
+	
 	
 }

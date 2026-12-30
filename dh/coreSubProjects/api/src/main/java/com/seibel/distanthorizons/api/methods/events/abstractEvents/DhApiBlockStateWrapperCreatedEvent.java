@@ -20,6 +20,7 @@
 package com.seibel.distanthorizons.api.methods.events.abstractEvents;
 
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiBlockMaterial;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.methods.events.interfaces.IDhApiEvent;
 import com.seibel.distanthorizons.api.methods.events.interfaces.IDhApiEventParam;
@@ -33,7 +34,7 @@ import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhAp
  * and those {@link IDhApiBlockStateWrapper} will only be created once per JVM session.
  * 
  * @author James Seibel
- * @version 2026-10-29
+ * @version 2026-12-22
  * @since API 6.0.0
  * @see IDhApiBlockStateWrapper
  */
@@ -66,6 +67,7 @@ public abstract class   DhApiBlockStateWrapperCreatedEvent implements IDhApiEven
 		private boolean overridesSet = false;
 		private EDhApiBlockMaterial blockMaterial = null;
 		private Integer opacity = null;
+		private EDhApiTerrainRenderPass renderPass = null;
 		private Boolean allowApiColorOverride = null;
 		private Boolean allowApiTextureOverride = null;
 		private Boolean allowApiModelOverride = null;
@@ -102,6 +104,21 @@ public abstract class   DhApiBlockStateWrapperCreatedEvent implements IDhApiEven
 		}
 		public Integer getOpacity() { return this.opacity; }
 		
+		/**
+		 * if set this will override the pass this block is drawn in, no matter its texture's alpha. <br>
+		 * {@link EDhApiTerrainRenderPass#OPAQUE_WITHOUT_SSAO} only skips SSAO for block models. <br>
+		 * Fully opaque blocks set to {@link EDhApiTerrainRenderPass#TRANSPARENT} get an opacity of 1,
+		 * unless {@link #setOpacity(int)} is also called.
+		 *
+		 * @since API 7.4.0
+		 */
+		public void setRenderPass(EDhApiTerrainRenderPass renderPass)
+		{
+			this.renderPass = renderPass;
+			this.overridesSet = true;
+		}
+		public EDhApiTerrainRenderPass getRenderPass() { return this.renderPass; }
+
 		/** if set to true this {@link IDhApiBlockStateWrapper} will trigger {@link DhApiBlockColorOverrideEvent} */
 		public void setAllowApiColorOverride(boolean allowApiColorOverride) 
 		{

@@ -88,6 +88,11 @@ public class RenderUtil
 			nearClipDist = Math.min(nearClipDist, 7.5f);
 		}
 		
+		setProjectionMatrix(updateMatrix, mcProjMat, renderDef, nearClipDist);
+	}
+	/** @param nearClipDist in blocks */
+	public static void setProjectionMatrix(DhApiMat4f updateMatrix, DhApiMat4f mcProjMat, AbstractDhApiRenderDefinition renderDef, float nearClipDist)
+	{
 		float farClipDist = RenderUtil.getFarClipPlaneDistanceInBlocks();
 		
 		// Create a copy of the current matrix, so it won't be modified.

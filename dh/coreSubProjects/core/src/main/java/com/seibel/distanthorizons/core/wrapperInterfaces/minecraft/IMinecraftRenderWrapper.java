@@ -24,6 +24,9 @@ import java.awt.Color;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.core.api.internal.rendering.DhRenderState;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
+import com.seibel.distanthorizons.api.interfaces.render.IDhApiBlazeTextureWrapper;
+import com.seibel.distanthorizons.core.render.CameraZoom;
+import com.seibel.distanthorizons.core.render.RenderParam;
 import com.seibel.distanthorizons.core.wrapperInterfaces.misc.ILightMapWrapper;
 import com.seibel.distanthorizons.coreapi.interfaces.dependencyInjection.IBindable;
 import com.seibel.distanthorizons.core.util.math.DhVec3d;
@@ -114,6 +117,9 @@ public interface IMinecraftRenderWrapper extends IBindable
 	/** Can return null if the given level hasn't had a light map assigned to it */
 	@Nullable
 	ILightMapWrapper getLightmapWrapper(@NotNull ILevelWrapper level);
+
+	/** @see CameraZoom#setCrosshairTarget */
+	void tryReadCrosshairDepth(IDhApiBlazeTextureWrapper depthTexture, RenderParam renderParams);
 	
 	
 	

@@ -13,6 +13,8 @@ import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos;
+import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
+import com.seibel.distanthorizons.core.render.CameraZoom;
 import com.seibel.distanthorizons.core.render.renderer.DebugWireframeHandler;
 import com.seibel.distanthorizons.core.render.renderer.IDebugRenderable;
 import com.seibel.distanthorizons.core.sql.DbConnectionClosedException;
@@ -125,18 +127,20 @@ public class FullDataUpdatePropagatorV2 implements IDebugRenderable, AutoCloseab
 					continue;
 				}
 				
-				// update positions closest to the player (if not on a server)
+				// update positions closest to the player or crosshair (if not on a server)
 				// to make world gen appear faster
 				DhBlockPos targetBlockPos = DhBlockPos.ZERO;
+				DhBlockPos2D updateTargetPos = DhBlockPos2D.ZERO;
 				if (MC_CLIENT != null 
 					&& MC_CLIENT.playerExists())
 				{
 					targetBlockPos = MC_CLIENT.getPlayerBlockPos();
+					updateTargetPos = CameraZoom.INSTANCE.getTargetBlockPos(new DhBlockPos2D(targetBlockPos));
 				}
 				
-				this.runParentUpdates(executor, targetBlockPos);
+				this.runParentUpdates(executor, updateTargetPos);
 				
-				this.runChildUpdates(executor, targetBlockPos);
+				this.runChildUpdates(executor, updateTargetPos);
 				
 				this.tryQueueRegeneration(targetBlockPos);
 			}
@@ -163,7 +167,7 @@ public class FullDataUpdatePropagatorV2 implements IDebugRenderable, AutoCloseab
 	//region
 	
 	/** apply update bottom -> up, from child to parent */
-	private void runParentUpdates(PriorityTaskPicker.Executor executor, DhBlockPos targetBlockPos)
+	private void runParentUpdates(PriorityTaskPicker.Executor executor, DhBlockPos2D targetBlockPos)
 	{
 		int maxUpdateTaskCount = getMaxPropagateTaskCount();
 		
@@ -176,7 +180,7 @@ public class FullDataUpdatePropagatorV2 implements IDebugRenderable, AutoCloseab
 		
 		
 		// get the positions that need to be applied to their parents
-		LongArrayList outputChildPosList = this.provider.repo.getParentPositionsToUpdate(targetBlockPos.getX(), targetBlockPos.getZ(), maxUpdateTaskCount);
+		LongArrayList outputChildPosList = this.provider.repo.getParentPositionsToUpdate(targetBlockPos.x, targetBlockPos.z, maxUpdateTaskCount);
 		
 		// combine updates together based on their parent
 		HashMap<Long, HashSet<Long>> outputChildPosByInputParentPos = new HashMap<>();
@@ -327,7 +331,7 @@ public class FullDataUpdatePropagatorV2 implements IDebugRenderable, AutoCloseab
 	//region
 	
 	/** apply update top -> down, from parent to child */
-	private void runChildUpdates(PriorityTaskPicker.Executor executor, DhBlockPos targetBlockPos)
+	private void runChildUpdates(PriorityTaskPicker.Executor executor, DhBlockPos2D targetBlockPos)
 	{
 		int maxUpdateTaskCount = getMaxPropagateTaskCount();
 		
@@ -336,7 +340,7 @@ public class FullDataUpdatePropagatorV2 implements IDebugRenderable, AutoCloseab
 			&& this.updatingPosSet.size() < maxUpdateTaskCount)
 		{
 			// get the positions that need to be applied to their children
-			LongArrayList outputParentPosList = this.provider.repo.getChildPositionsToUpdate(targetBlockPos.getX(), targetBlockPos.getZ(), maxUpdateTaskCount);
+			LongArrayList outputParentPosList = this.provider.repo.getChildPositionsToUpdate(targetBlockPos.x, targetBlockPos.z, maxUpdateTaskCount);
 			
 			// queue the updates
 			for (long parentOutputPos : outputParentPosList)

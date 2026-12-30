@@ -27,6 +27,7 @@ import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap;
 import com.seibel.distanthorizons.core.dataObjects.transformers.FullDataOcclusionCuller;
 import com.seibel.distanthorizons.core.dataObjects.transformers.LodDataBuilder;
+import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.file.fullDatafile.V2.FullDataSourceProviderV2;
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -38,6 +39,7 @@ import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.sql.dto.util.FullDataMinMaxPosUtil;
 import com.seibel.distanthorizons.core.util.*;
 import com.seibel.distanthorizons.core.util.objects.DataCorruptedException;
+import com.seibel.distanthorizons.core.wrapperInterfaces.IWrapperFactory;
 import com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 import com.seibel.distanthorizons.coreapi.ModInfo;
@@ -1375,6 +1377,30 @@ public class FullDataSourceV2
 	
 	public byte getDataDetailLevel() { return (byte) (DhSectionPos.getDetailLevel(this.pos) - DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL); }
 	
+	public void fillWithAir(ILevelWrapper level)
+	{
+		IWrapperFactory wrapperFactory = SingletonInjector.INSTANCE.get(IWrapperFactory.class);
+		int airId = this.mapping.addIfNotPresentAndGetId(wrapperFactory.getPlainsBiomeWrapper(level), wrapperFactory.getAirBlockStateWrapper());
+		long air;
+		try
+		{
+			air = FullDataPointUtil.encode(airId, level.getMaxHeight(), 0, LodUtil.MIN_MC_LIGHT, LodUtil.MAX_MC_LIGHT);
+		}
+		catch (DataCorruptedException e)
+		{
+			throw new IllegalStateException(e);
+		}
+
+		byte compression = Config.Common.LodBuilding.worldCompression.get().value;
+		for (int i = 0; i < this.dataPoints.length; i++)
+		{
+			this.dataPoints[i].add(air);
+			this.columnGenerationSteps.set(i, EDhApiWorldGenerationStep.LIGHT.value);
+			this.columnWorldCompressionMode.set(i, compression);
+		}
+		this.isEmpty = false;
+	}
+
 	public void setSingleColumn(LongArrayList longArray, int relX, int relZ, EDhApiWorldGenerationStep worldGenStep, EDhApiWorldCompressionMode worldCompressionMode)
 	{
 		int index = relativePosToIndex(relX, relZ);

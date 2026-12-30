@@ -243,6 +243,17 @@ public class FullDataSourceRequestHandler implements AutoCloseable
 		provider.getAsync(pos)
 			.thenAccept((FullDataSourceV2 fullDataSource) ->
 		{
+			if (Config.Server.savedLodsOnly.get())
+			{
+				if (fullDataSource.isEmpty)
+				{
+					fullDataSource.fillWithAir(this.serverLevel.getLevelWrapper());
+				}
+				
+				requestGroup.fullDataSource = fullDataSource;
+				return;
+			}
+
 			if (requestGroup.isWorldGenTaskComplete()
 				|| provider.generationStepsAreFullyGenerated(pos, fullDataSource.columnGenerationSteps))
 			{
