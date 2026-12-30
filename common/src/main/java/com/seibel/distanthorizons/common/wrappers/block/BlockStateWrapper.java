@@ -20,6 +20,7 @@
 package com.seibel.distanthorizons.common.wrappers.block;
 
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiBlockMaterial;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockStateWrapperCreatedEvent;
 import com.seibel.distanthorizons.common.wrappers.WrapperFactory;
 import com.seibel.distanthorizons.common.wrappers.McObjectConverter;
@@ -233,6 +234,9 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	private final boolean allowApiColorOverride;
 	private final boolean allowApiTextureOverride;
 	private final boolean allowApiModelOverride;
+	/** null if the API didn't set a pass */
+	@Nullable
+	private final EDhApiTerrainRenderPass renderPassOverride;
 	/** null if this block can't tint beacons */
 	private final Color beaconTintColor; 
 	private final Color mapColor;
@@ -487,6 +491,16 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			}
 			
 			// allow overriding if present 
+			if (overrideEventParam != null)
+			{
+				this.renderPassOverride = overrideEventParam.getRenderPass();
+			}
+			else
+			{
+				this.renderPassOverride = null;
+			}
+
+			// allow overriding if present 
 			if (overrideEventParam != null
 				&& overrideEventParam.getOpacity() != null)
 			{
@@ -494,7 +508,14 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			}
 			else
 			{
-				this.opacity = calculateOpacity(this.blockState, isAir(this.blockState), this.isLiquid);
+				int baseOpacity = calculateOpacity(this.blockState, isAir(this.blockState), this.isLiquid);
+				if (this.renderPassOverride == EDhApiTerrainRenderPass.TRANSPARENT
+					&& baseOpacity == LodUtil.BLOCK_FULLY_OPAQUE)
+				{
+					// keeps the blocks behind it from being removed
+					baseOpacity = LodUtil.BLOCK_FULLY_TRANSPARENT + 1;
+				}
+				this.opacity = baseOpacity;
 			}
 			
 			// allow overriding if present 
@@ -1766,6 +1787,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	@Override public boolean allowApiColorOverride() { return this.allowApiColorOverride; }
 	@Override public boolean allowApiTextureOverride() { return this.allowApiTextureOverride; }
 	@Override public boolean allowApiModelOverride() { return this.allowApiModelOverride; }
+	@Override public EDhApiTerrainRenderPass getRenderPassOverride() { return this.renderPassOverride; }
 	@Override public boolean renderTexture() { return this.renderTexture; }
 	@Override public boolean renderModel() { return this.renderModel; }
 	@Override public boolean useBottomTextureForSides() { return this.useBottomTextureForSides; }

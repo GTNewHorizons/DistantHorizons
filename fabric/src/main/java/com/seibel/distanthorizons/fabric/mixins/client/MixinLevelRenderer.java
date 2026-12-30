@@ -338,7 +338,7 @@ public class MixinLevelRenderer
 	//=========//
 	//region
 	
-	#if MC_VER < MC_26_4_0
+	#if MC_VER < MC_26_4_1
 	// handled above
 	#else
 	

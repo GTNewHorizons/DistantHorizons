@@ -190,6 +190,7 @@ public final class DhChunkGenerator implements IChunkGenerator
 		builder.put(EDhApiWorldGenerationStep.SURFACE, 0);
 		builder.put(EDhApiWorldGenerationStep.CARVERS, 0);
 		builder.put(EDhApiWorldGenerationStep.LIQUID_CARVERS, 0);
+		builder.put(EDhApiWorldGenerationStep.ROUGH_FEATURES, 0);
 		builder.put(EDhApiWorldGenerationStep.FEATURES, 0);
 		builder.put(EDhApiWorldGenerationStep.TERRAIN, 0);
 		builder.put(EDhApiWorldGenerationStep.LIGHT, 0);

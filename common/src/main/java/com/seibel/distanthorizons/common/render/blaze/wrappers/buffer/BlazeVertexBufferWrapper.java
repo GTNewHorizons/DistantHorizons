@@ -21,6 +21,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 #endif
 
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
+import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeTextureWrapper;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IndexBufferBuilder;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
@@ -49,7 +50,8 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	public final String name;
 	public String getName() { return this.name; }
 	
-	public GpuBuffer vertexGpuBuffer = null;
+	/** holds the quad records */
+	public BlazeTextureWrapper recordTexture = null;
 	
 	public int vertexCount = -1;
 	@Override 
@@ -118,8 +120,6 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void uploadVertexBuffer(ByteBuffer vertexBuffer, int vertexCount)
 	{
-		int oldVertexCount = this.vertexCount;
-		
 		this.vertexCount = vertexCount;
 		// 4 vertices per face, but 6 indices (IE 2 triangles) per face, aka need to multiply by 1.5
 		this.indexCount = (int)(vertexCount * 1.5);
@@ -127,30 +127,34 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 		
 		
 		
-		if (this.vertexGpuBuffer == null
-			// recreating if the size changes is always necessary (even if we only need a smaller amount)
-			// due to a bug on Mac where it will attempt to render anything allocated in the buffer
-			|| oldVertexCount != vertexCount)
+		if (this.recordTexture == null)
 		{
-			if (this.vertexGpuBuffer == null)
-			{
-				BUFFER_COUNT_REF.incrementAndGet();
-				//LOGGER.info("Create, count: ["+BUFFER_COUNT_REF.get()+"]");
-			}
-			
-			if (this.vertexGpuBuffer != null)
-			{
-				this.vertexGpuBuffer.close();
-			}
-			
-			int usage = GpuBuffer.USAGE_COPY_DST
-				// quad records are read as a texel buffer
-				| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
-			int byteSize = (vertexBuffer.limit() - vertexBuffer.position());
-			this.vertexGpuBuffer = GPU_DEVICE.createBuffer(this::getName, usage, byteSize);
-			
-			GpuBufferSlice bufferSlice = new GpuBufferSlice(this.vertexGpuBuffer, /*offset*/0, byteSize);
-			COMMAND_ENCODER.writeToBuffer(bufferSlice, vertexBuffer);
+			this.recordTexture = BlazeTextureWrapper.createQuadRecords(this.name);
+		}
+		
+		#if MC_VER <= MC_26_1_2
+		int texelByteSize = this.recordTexture.textureFormat.pixelSize();
+		#else
+		int texelByteSize = this.recordTexture.textureFormat.blockSize();
+		#endif
+		int texelCount = (vertexBuffer.limit() - vertexBuffer.position()) / texelByteSize;
+		int fullRowCount = texelCount / LodQuadBuilder.RECORD_TEXTURE_WIDTH;
+		int lastRowTexelCount = texelCount % LodQuadBuilder.RECORD_TEXTURE_WIDTH;
+		
+		int width = Math.min(texelCount, LodQuadBuilder.RECORD_TEXTURE_WIDTH);
+		int height = fullRowCount + ((lastRowTexelCount != 0) ? 1 : 0);
+		this.recordTexture.tryCreateOrResize(width, height);
+		
+		if (fullRowCount != 0)
+		{
+			this.recordTexture.writeToTexture(vertexBuffer, /*destinationX*/ 0, /*destinationY*/ 0, /*mipLevel*/ 0, LodQuadBuilder.RECORD_TEXTURE_WIDTH, fullRowCount);
+		}
+		
+		if (lastRowTexelCount != 0)
+		{
+			int lastRowStart = vertexBuffer.position() + (fullRowCount * LodQuadBuilder.RECORD_TEXTURE_WIDTH * texelByteSize);
+			ByteBuffer lastRow = vertexBuffer.slice(lastRowStart, lastRowTexelCount * texelByteSize);
+			this.recordTexture.writeToTexture(lastRow, /*destinationX*/ 0, fullRowCount, /*mipLevel*/ 0, lastRowTexelCount, /*height*/ 1);
 		}
 	}
 	
@@ -206,16 +210,15 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void close()
 	{
-		if (this.vertexGpuBuffer != null)
-		{
-			BUFFER_COUNT_REF.decrementAndGet();
-			this.vertexGpuBuffer.close();
-		}
-		
 		if (this.indexGpuBuffer != null)
 		{
 			BUFFER_COUNT_REF.decrementAndGet();
 			this.indexGpuBuffer.close();
+		}
+		
+		if (this.recordTexture != null)
+		{
+			this.recordTexture.close();
 		}
 		
 		//LOGGER.info("Close, count: ["+BUFFER_COUNT_REF.get()+"]");

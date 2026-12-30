@@ -37,8 +37,6 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL31;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -71,7 +69,6 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	private GlAbstractVertexAttribute noOffsetVao;
 	/** quad records have no vertex attributes */
 	private int recordVao;
-	private int recordTexture;
 	/** set from the render parameters each frame */
 	private EDhApiTerrainVertexFormat vertexFormat = EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE;
 	
@@ -169,7 +166,6 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		
 		this.noOffsetVao = createVao(EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE);
 		this.recordVao = LWJGL.glGenVertexArrays();
-		this.recordTexture = LWJGL.glGenTextures();
 		
 		this.init = true;
 	}
@@ -233,9 +229,6 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		if (this.usesQuadRecords())
 		{
 			LWJGL.glBindVertexArray(0);
-			LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
-			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
-			LWJGL.glActiveTexture(GL13.GL_TEXTURE0);
 		}
 		else
 		{
@@ -244,28 +237,21 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	}
 	
 	private boolean usesQuadRecords() 
-	{ return this.vertexFormat == EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
+	{ return this.vertexFormat == EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
 	
 	@Override
 	public void free()
 	{
 		this.noOffsetVao.free();
 		LWJGL.glDeleteVertexArrays(this.recordVao);
-		LWJGL.glDeleteTextures(this.recordTexture);
 		super.free();
 	}
 	
 	@Override
 	public void bindVertexBuffer(int vbo)
 	{
-		if (this.usesQuadRecords())
-		{
-			// quad records are read as a texture buffer
-			LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
-			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, this.recordTexture);
-			LWJGL.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RGBA32UI, vbo);
-		}
-		else
+		// quad records are bound in render()
+		if (!this.usesQuadRecords())
 		{
 			this.noOffsetVao.bindBufferToAllBindingPoints(vbo);
 		}
@@ -431,6 +417,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 
 		// bound per pass since uploads can recreate it
 		GlModelQuadTable.INSTANCE.bind();
+		// from the render definition, the frame's shader program may not be DH's
+		boolean bindQuadRecords = (renderEventParam.renderDefinition.getTerrainVertexFormat() == EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META);
 		
 		
 		if (bufferContainers != null)
@@ -504,6 +492,11 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 						vbo.getQuadIBO().bind();
 						
 						GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.bindVertexBuffer(vbo.getId());
+						if (bindQuadRecords)
+						{
+							LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+							LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, vbo.getRecordTextureId());
+						}
 						LWJGL.glDrawElements(
 							GL11.GL_TRIANGLES,
 							indexCount,
@@ -522,6 +515,12 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		}
 
 		GlModelQuadTable.INSTANCE.unbind();
+		if (bindQuadRecords)
+		{
+			GLMC.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+			GLMC.glBindTexture(0);
+			GLMC.glActiveTexture(GL13.GL_TEXTURE0);
+		}
 		
 		
 		

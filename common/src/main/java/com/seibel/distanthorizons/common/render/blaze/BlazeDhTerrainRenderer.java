@@ -127,12 +127,12 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			
 			pipelineBuilder.withSampler("uLightMap");
 			pipelineBuilder.withSampler("uBlockAtlas");
-			pipelineBuilder.withTexelBuffer("uQuadRecords");
+			pipelineBuilder.withSampler("uQuadRecords");
 			pipelineBuilder.withTexelBuffer("uModelQuadTable");
 
 			#if MC_VER <= MC_26_1_2
-			// only 8 bit texel buffer formats exist
-			pipelineBuilder.withShaderDefine("DH_RGBA8_TEXEL_BUFFERS");
+			// only 8 bit color formats exist
+			pipelineBuilder.withShaderDefine("DH_RGBA8_FORMATS");
 			#endif
 			#if MC_VER > MC_26_2_0
 			// MC 26.3+ compiles shaders with shaderc
@@ -384,9 +384,9 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 							}
 							
 							renderPassWrapper.setIndexBuffer(bufferWrapper.getIndexGpuBuffer());
-							renderPassWrapper.setTexelBuffer("uQuadRecords", bufferWrapper.vertexGpuBuffer);
+							renderPassWrapper.bindTexture("uQuadRecords", bufferWrapper.recordTexture);
 							
-							if (!bufferWrapper.vertexGpuBuffer.isClosed())
+							if (!bufferWrapper.recordTexture.getTexture().isClosed())
 							{
 								renderPassWrapper.drawIndexed(bufferWrapper.indexCount);
 							}

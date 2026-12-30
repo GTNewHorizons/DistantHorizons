@@ -16,12 +16,12 @@
  *    You should have received a copy of the GNU Lesser General Public License
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.height;
 
 #if MC_VER <= MC_1_18_2
 
 /** this surface generator only works for MC 1.19.2 and newer */
-public class RoughSurfaceDensitySampler { }
+public class DhRoughSurfaceDensitySampler { }
 #else
 
 import com.seibel.distanthorizons.core.config.Config;
@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 #if MC_VER <= MC_26_2_0
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import org.jetbrains.annotations.NotNull;
 
@@ -60,7 +61,7 @@ import java.util.HashMap;
 import java.util.Objects;
 #endif
 
-public final class RoughSurfaceDensitySampler
+public final class DhRoughSurfaceDensitySampler
 {
 	public static final DhLogger LOGGER = new DhLoggerBuilder()
 		.name("LOD World Gen - Rough Surface Sampler")
@@ -86,7 +87,11 @@ public final class RoughSurfaceDensitySampler
 	private final DensityFunction density;
 	private final ThreadLocal<DhCacheContainer> cacheThreadLocal = new ThreadLocal<>();
 	
-	public RoughSurfaceDensitySampler(DensityFunction density)
+	/** 
+	 * @param randomState unused, only present so the constructor matches MC 26.3+
+	 * @param density should already be wired by a {@link RandomState} (IE from {@link RandomState#router()})
+	 */
+	public DhRoughSurfaceDensitySampler(RandomState randomState, DensityFunction density)
 	{ this.density = density; }
 	
 	#else
@@ -97,7 +102,7 @@ public final class RoughSurfaceDensitySampler
 	private final int cacheCount;
 	private final ThreadLocal<DhCacheContainer> cacheThreadLocal = new ThreadLocal<>();
 	
-	public RoughSurfaceDensitySampler(RandomState randomState, DensityFunction densityFunction)
+	public DhRoughSurfaceDensitySampler(RandomState randomState, DensityFunction densityFunction)
 	{
 		DhCacheRoot root = new DhCacheRoot(densityFunction);
 		this.densitySampler = randomState.getSampler(root);
@@ -162,12 +167,13 @@ public final class RoughSurfaceDensitySampler
 	//region
 	#if MC_VER <= MC_26_2_0
 	
-	public double sampleValue(int blockX, int blockY, int blockZ)
+	/** float is returned to match MC 26.3+ */
+	public float sampleValue(int blockX, int blockY, int blockZ)
 	{
 		if (this.useUncachedFallback)
 		{
 			#if MC_VER <= MC_26_2_0
-			return this.density
+			return (float) this.density
 				.compute(new DensityFunction.SinglePointContext(blockX, blockY, blockZ));
 			#else
 			// no fallback implemented yet
@@ -202,7 +208,7 @@ public final class RoughSurfaceDensitySampler
 		cacheContainer.sampleContext.blockY = blockY;
 		cacheContainer.sampleContext.blockZ = blockZ;
 		
-		return cacheContainer.densityFunction.compute(cacheContainer.sampleContext);
+		return (float) cacheContainer.densityFunction.compute(cacheContainer.sampleContext);
 	}
 	
 	private static final class DhCacheContainer

@@ -64,13 +64,6 @@ public abstract class AbstractModInitializer
 {
 	protected static final DhLogger LOGGER = new DhLoggerBuilder().build();
 	
-	#if MC_VER <= MC_1_12_2
-	#else
-	private CommandInitializer commandInitializer;
-	#endif
-	
-	
-	
 	//==================//
 	// abstract methods //
 	//==================//
@@ -156,27 +149,36 @@ public abstract class AbstractModInitializer
 		
 		this.initializeModCompat();
 		
+		#if MC_VER >= MC_26_4_1
+		this.initConfig();
+		setUnsupportedConfigsBasedOnMcVersion();
+		#endif
+
 		LOGGER.info(ModInfo.READABLE_NAME + " server Initialized, adding event subscribers...");
-		#if MC_VER <= MC_1_12_2
-		#else
-		this.commandInitializer = new CommandInitializer();
-		this.subscribeRegisterCommandsEvent(dispatcher -> { this.commandInitializer.initCommands(dispatcher); });
+		#if MC_VER > MC_1_12_2
+		CommandInitializer commandInitializer = new CommandInitializer();
+		#if MC_VER >= MC_26_4_1
+		commandInitializer.onServerReady();
+		#endif
+		this.subscribeRegisterCommandsEvent(commandInitializer::initCommands);
 		#endif
 		
 		this.subscribeServerStartingEvent(server -> 
 		{
 			MinecraftServerWrapper.INSTANCE.dedicatedServer = (DedicatedServer)server;
 			
+			#if MC_VER < MC_26_4_1
 			this.initConfig();
 			setUnsupportedConfigsBasedOnMcVersion();
+			#endif
 			Initializer.postConfigInit();
 			this.postInit();
 			this.postServerInit();
 			
 			#if MC_VER <= MC_1_12_2
 			((ServerCommandManager) server.getCommandManager()).registerCommand(CommandInitializer.initCommands());
-			#else
-			this.commandInitializer.onServerReady();
+			#elif MC_VER < MC_26_4_1
+			commandInitializer.onServerReady();
 			#endif
 			
 			this.checkForUpdates();
