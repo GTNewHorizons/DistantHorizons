@@ -32,6 +32,7 @@ import com.seibel.distanthorizons.core.util.math.DhMat4f;
 import com.seibel.distanthorizons.core.util.math.DhVec3d;
 import com.seibel.distanthorizons.core.util.math.DhVec3f;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
+import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IAngelicaAccessor;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import org.lwjgl.opengl.GL11;
@@ -53,6 +54,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
 	private static final MinecraftGLWrapper GLMC = MinecraftGLWrapper.INSTANCE;
 	private static final IIrisAccessor IRIS_ACCESSOR = ModAccessorInjector.INSTANCE.get(IIrisAccessor.class);
+	/** Angelica reads the light map between two texels, so its blocks are darker than vanilla's, about a tenth in full sky light */
+	private static final float LIGHT_TEXEL_OFFSET = (ModAccessorInjector.INSTANCE.get(IAngelicaAccessor.class) != null) ? 0.0f : 0.5f;
 	
 	/** texture unit quad records are bound to */
 	public static final int GL_RECORD_BOUND_INDEX = 4;
@@ -92,6 +95,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public int uViewHeight = -1;
 	
 	public int uLightMap = -1;
+	public int uLightTexelOffset = -1;
 	public int uBlockAtlas = -1;
 	public int uQuadRecords = -1;
 	public int uModelQuadTable = -1;
@@ -147,6 +151,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uViewHeight = this.getUniformLocation("uViewHeight");
 		
 		this.uLightMap = this.getUniformLocation("uLightMap");
+		this.uLightTexelOffset = this.tryGetUniformLocation("uLightTexelOffset");
 		this.uBlockAtlas = this.getUniformLocation("uBlockAtlas");
 		this.uQuadRecords = this.getUniformLocation("uQuadRecords");
 		this.uModelQuadTable = this.getUniformLocation("uModelQuadTable");
@@ -272,6 +277,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.setUniform(this.uMircoOffset, 0.01f); // 0.01 block offset
 		
 		this.setUniform(this.uLightMap, LightMapWrapper.GL_DH_BOUND_INDEX);
+		this.setUniform(this.uLightTexelOffset, LIGHT_TEXEL_OFFSET);
 		this.setUniform(this.uQuadRecords, GL_RECORD_BOUND_INDEX);
 		this.setUniform(this.uModelQuadTable, GlModelQuadTable.GL_BOUND_INDEX);
 		

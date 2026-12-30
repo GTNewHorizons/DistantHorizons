@@ -20,6 +20,8 @@ uniform vec3 uModelOffset;
 uniform float uWorldYOffset;
 
 uniform sampler2D uLightMap;
+/** where a light level is in its light map texel, 0.5 is the middle */
+uniform float uLightTexelOffset;
 uniform float uMircoOffset;
 
 uniform float uEarthRadius;
@@ -47,6 +49,21 @@ vec2 TAAJitter(vec2 coord, float w)
 {
     vec2 offset = jitterOffsets[int(uFrameMod8)] * (w / vec2(uViewWidth, uViewHeight));
     return coord + offset;
+}
+
+/** 
+ * Mixes the light map's texels itself: how the texture is filtered depends on what MC and other mods
+ * drew last, between two texels the LODs would flicker.
+ */
+vec3 getLight(vec2 texel)
+{
+    ivec2 low = ivec2(texel);
+    ivec2 high = min(low + 1, 15);
+    vec2 share = texel - vec2(low);
+    return mix(
+        mix(texelFetch(uLightMap, low, 0).rgb, texelFetch(uLightMap, ivec2(high.x, low.y), 0).rgb, share.x),
+        mix(texelFetch(uLightMap, ivec2(low.x, high.y), 0).rgb, texelFetch(uLightMap, high, 0).rgb, share.x),
+        share.y);
 }
 
 /** 
@@ -105,9 +122,8 @@ void main()
     }
     
     uint lights = meta & 0xFFu;
-    float skyLight = (float(lights/16u)+0.5) / 16.0;
-    float blockLight = (mod(float(lights), 16.0)+0.5) / 16.0;
-    vertexColor = vec4(texture(uLightMap, vec2(skyLight, blockLight)).xyz, 1.0);
+    vec2 lightLevels = vec2(float(lights / 16u), mod(float(lights), 16.0));
+    vertexColor = vec4(getLight(clamp(lightLevels + uLightTexelOffset - 0.5, 0.0, 15.0)), 1.0);
     
     if (!uIsWhiteWorld)
     {
