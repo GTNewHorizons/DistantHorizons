@@ -91,6 +91,8 @@ public class GLBuffer implements AutoCloseable
 	private static final ConcurrentHashMap<PhantomReference<? extends GLBuffer>, Integer> PHANTOM_TO_BUFFER_ID = new ConcurrentHashMap<>();
 	private static final ConcurrentHashMap<Integer, PhantomReference<? extends GLBuffer>> BUFFER_ID_TO_PHANTOM = new ConcurrentHashMap<>();
 	private static final ConcurrentHashMap<Integer, String> BUFFER_ID_TO_ALLOCATION_STRING = new ConcurrentHashMap<>();
+	/** quad record textures, deleted with their buffer */
+	protected static final ConcurrentHashMap<Integer, Integer> BUFFER_ID_TO_RECORD_TEXTURE_ID = new ConcurrentHashMap<>();
 	private static final ReferenceQueue<GLBuffer> PHANTOM_REFERENCE_QUEUE = new ReferenceQueue<>();
 	private static final ThreadPoolExecutor CLEANUP_THREAD = ThreadUtil.makeSingleDaemonThreadPool("GLBuffer Cleanup");
 	
@@ -237,6 +239,12 @@ public class GLBuffer implements AutoCloseable
 		
 		bufferCount.decrementAndGet();
 		GLMC.glDeleteBuffers(id);
+
+		Integer recordTextureId = BUFFER_ID_TO_RECORD_TEXTURE_ID.remove(id);
+		if (recordTextureId != null)
+		{
+			LWJGL.glDeleteTextures(recordTextureId);
+		}
 		
 		if (Config.Client.Advanced.Debugging.logBufferGarbageCollection.get())
 		{
@@ -468,7 +476,7 @@ public class GLBuffer implements AutoCloseable
 	 * {@link #MAC_UPLOAD_CHUNK_BYTES} slices keeps every memmove inside a size
 	 * the bridge handles reliably.
 	 */
-	private static boolean shouldUploadToGpuInChunks(int byteCount)
+	protected static boolean shouldUploadToGpuInChunks(int byteCount)
 	{
 		return EPlatform.get() == EPlatform.MACOS
 			&& byteCount > MAC_UPLOAD_CHUNK_THRESHOLD;

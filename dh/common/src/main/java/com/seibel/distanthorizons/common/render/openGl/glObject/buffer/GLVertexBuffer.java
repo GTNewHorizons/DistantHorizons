@@ -21,8 +21,10 @@ package com.seibel.distanthorizons.common.render.openGl.glObject.buffer;
 
 import java.nio.ByteBuffer;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.common.render.openGl.glObject.GLProxy;
+import com.seibel.distanthorizons.common.render.openGl.terrain.GlBlockTextureAtlas;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IndexBufferBuilder;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
@@ -32,7 +34,11 @@ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.Pha
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiGpuUploadMethod;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL15;
+
+import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
 /**
  * This is a container for a OpenGL
@@ -44,6 +50,10 @@ import org.lwjgl.opengl.GL15;
 public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrapper
 {
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
+	private static final GlBlockTextureAtlas.PixelUploadGlState UPLOAD_GL_STATE = new GlBlockTextureAtlas.PixelUploadGlState();
+
+	/** RGBA16 */
+	private static final int RECORD_TEXEL_BYTE_SIZE = 8;
 	
 	/**
 	 * When uploading to a buffer that is too small, recreate it this many times
@@ -53,6 +63,10 @@ public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrappe
 	@Override
 	public int getVertexCount() { return this.vertexCount; }
 	
+	/** holds the quad records */
+	private int recordTextureId = 0;
+	public int getRecordTextureId() { return this.recordTextureId; }
+
 	
 	private GlQuadIndexBuffer quadIBO = null;
 	private static GlQuadIndexBuffer GLOBAL_QUAD_IBO = null;
@@ -114,9 +128,77 @@ public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrappe
 	@Override
 	public void uploadVertexBuffer(ByteBuffer buffer, int vertexCount)
 	{
+		// only quad records are this small
+		if (buffer.limit() - buffer.position() == vertexCount * EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META.bytesPerVertex)
+		{
+			this.uploadRecordTexture(buffer);
+			this.vertexCount = vertexCount;
+			return;
+		}
+
 		EDhApiGpuUploadMethod uploadMethod = GLProxy.getInstance().getGpuUploadMethod();
 		int maxBufferSize = LodQuadBuilder.getMaxBufferByteSize();
 		this.uploadBuffer(buffer, vertexCount, uploadMethod, maxBufferSize);
+	}
+	/** the GL buffer itself stays empty */
+	private void uploadRecordTexture(ByteBuffer buffer)
+	{
+		// can happen if the buffer was deleted previously
+		if (this.id == 0)
+		{
+			this.destroyOldAndCreate(this.bufferStorage);
+		}
+
+		Integer textureId = BUFFER_ID_TO_RECORD_TEXTURE_ID.get(this.id);
+		if (textureId == null)
+		{
+			textureId = LWJGL.glGenTextures();
+			BUFFER_ID_TO_RECORD_TEXTURE_ID.put(this.id, textureId);
+		}
+		this.recordTextureId = textureId;
+
+
+		int startPosition = buffer.position();
+		int byteCount = buffer.limit() - startPosition;
+		int texelCount = byteCount / RECORD_TEXEL_BYTE_SIZE;
+		int fullRowCount = texelCount / LodQuadBuilder.RECORD_TEXTURE_WIDTH;
+		int lastRowTexelCount = texelCount % LodQuadBuilder.RECORD_TEXTURE_WIDTH;
+		int rowByteSize = LodQuadBuilder.RECORD_TEXTURE_WIDTH * RECORD_TEXEL_BYTE_SIZE;
+		int rowsPerWrite = shouldUploadToGpuInChunks(byteCount) ? (MAC_UPLOAD_CHUNK_BYTES / rowByteSize) : fullRowCount;
+
+		UPLOAD_GL_STATE.saveState();
+		LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
+		LWJGL.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+		LWJGL.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+		LWJGL.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+		LWJGL.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+
+		int width = Math.min(texelCount, LodQuadBuilder.RECORD_TEXTURE_WIDTH);
+		int height = fullRowCount + ((lastRowTexelCount != 0) ? 1 : 0);
+		LWJGL.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA16, width, height, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, (ByteBuffer) null);
+		LWJGL.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+
+		for (int row = 0; row < fullRowCount; row += rowsPerWrite)
+		{
+			int rowCount = Math.min(rowsPerWrite, fullRowCount - row);
+			buffer.position(startPosition + (row * rowByteSize));
+			LWJGL.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, row, LodQuadBuilder.RECORD_TEXTURE_WIDTH, rowCount, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, buffer);
+
+			// same as GLBuffer's chunked uploads
+			if (row + rowCount < fullRowCount)
+			{
+				LWJGL.glFlush();
+			}
+		}
+
+		if (lastRowTexelCount != 0)
+		{
+			buffer.position(startPosition + (fullRowCount * rowByteSize));
+			LWJGL.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, fullRowCount, lastRowTexelCount, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, buffer);
+		}
+
+		buffer.position(startPosition);
+		UPLOAD_GL_STATE.close();
 	}
 	
 	/**

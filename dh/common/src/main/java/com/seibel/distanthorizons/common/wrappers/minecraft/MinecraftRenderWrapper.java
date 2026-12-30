@@ -23,7 +23,9 @@ import java.awt.Color;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
+import com.seibel.distanthorizons.api.interfaces.render.IDhApiBlazeTextureWrapper;
 import com.seibel.distanthorizons.core.jar.EPlatform;
+import com.seibel.distanthorizons.core.render.RenderParam;
 import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IAngelicaAccessor;
 import org.jetbrains.annotations.Nullable;
@@ -134,9 +136,11 @@ import com.mojang.renderpearl.backend.opengl.GlTexture;
 #elif MC_VER <= MC_26_2_0
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import com.mojang.blaze3d.textures.GpuTexture;
+import com.seibel.distanthorizons.common.render.blaze.BlazeDhCrosshairDepthReader;
 #else
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.seibel.distanthorizons.common.render.blaze.BlazeDhCrosshairDepthReader;
 #endif
 
 #if MC_VER > MC_26_3_0
@@ -899,6 +903,14 @@ public class MinecraftRenderWrapper implements IMinecraftRenderWrapper
 	 */
 	@Override
 	public boolean useSingleIbo() { return this.useSingleIbo; }
+
+	@Override
+	public void tryReadCrosshairDepth(IDhApiBlazeTextureWrapper depthTexture, RenderParam renderParams)
+	{
+		#if MC_VER > MC_1_21_10
+		BlazeDhCrosshairDepthReader.INSTANCE.tryRead(depthTexture, renderParams);
+		#endif
+	}
 	
 	
 	

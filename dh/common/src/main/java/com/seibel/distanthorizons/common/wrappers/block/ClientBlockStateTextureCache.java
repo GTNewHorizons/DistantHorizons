@@ -21,6 +21,7 @@ package com.seibel.distanthorizons.common.wrappers.block;
 
 import com.seibel.distanthorizons.common.wrappers.McObjectConverter;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiDirection;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockColorOverrideEvent;
@@ -402,6 +403,23 @@ public class ClientBlockStateTextureCache
 			BAKE_LOCK.unlock();
 		}
 		
+		// allow overriding if present
+		EDhApiTerrainRenderPass renderPass = blockStateWrapper.getRenderPassOverride();
+		if (renderPass == EDhApiTerrainRenderPass.OPAQUE)
+		{
+			for (DhBlockModelQuad modelQuad : modelQuads)
+			{
+				modelQuad.ambientOcclusion = true;
+			}
+		}
+		else if (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
+		{
+			for (DhBlockModelQuad modelQuad : modelQuads)
+			{
+				modelQuad.ambientOcclusion = false;
+			}
+		}
+
 		return modelQuads.toArray(new DhBlockModelQuad[0]);
 		#endif
 	}

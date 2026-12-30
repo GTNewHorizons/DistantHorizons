@@ -78,7 +78,7 @@ public class GlDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 		}
 		else
 		{
-			return EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META;
+			return EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META;
 		}
 	}
 	

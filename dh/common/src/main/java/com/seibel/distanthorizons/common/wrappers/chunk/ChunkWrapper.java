@@ -62,7 +62,7 @@ import com.seibel.distanthorizons.core.logging.DhLogger;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-#if MC_VER >= MC_1_17_1
+#if MC_VER >= MC_1_17_1 && MC_VER <= MC_26_3_0
 import net.minecraft.core.QuartPos;
 #endif
 
@@ -554,10 +554,8 @@ public class ChunkWrapper implements IChunkWrapper
 				QuartPos.fromBlock(relX), QuartPos.fromBlock(relY), QuartPos.fromBlock(relZ)),
 				this.wrappedLevel);
 		#else
-		//Now returns a Holder<Biome> instead of Biome
-		return BiomeWrapper.getBiomeWrapper(this.chunk.getBiome(
-				QuartPos.fromBlock(relX), QuartPos.fromBlock(relY), QuartPos.fromBlock(relZ)),
-			this.wrappedLevel);
+		//No longer uses QuartPos, getBiome now uses block positions
+		return BiomeWrapper.getBiomeWrapper(this.chunk.getBiome(relX, relY, relZ), this.wrappedLevel);
 		#endif
 	}
 	
