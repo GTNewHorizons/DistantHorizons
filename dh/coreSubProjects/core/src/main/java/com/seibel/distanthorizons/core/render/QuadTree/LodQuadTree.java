@@ -92,6 +92,8 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	 * This is a {@link ConcurrentLinkedQueue} because new sections can be added to this list via the world generator threads.
 	 */
 	private final ConcurrentLinkedQueue<Long> sectionsToReload = new ConcurrentLinkedQueue<>();
+	/** sections whose own data is the same, but something next to them has changed */
+	private final ConcurrentLinkedQueue<Long> neighborsToReload = new ConcurrentLinkedQueue<>();
 	private final IDhClientLevel level;
 	/** 
 	 * Note: this doesn't lock all operations as some other threads/operations
@@ -842,9 +844,14 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 	
 	private void reloadQueuedSections()
 	{
+		this.reloadQueuedSections(this.sectionsToReload, false);
+		this.reloadQueuedSections(this.neighborsToReload, true);
+	}
+	private void reloadQueuedSections(ConcurrentLinkedQueue<Long> queue, boolean isNeighbor)
+	{
 		Long pos;
 		HashSet<Long> positionsToRequeue = new HashSet<>();
-		while ((pos = this.sectionsToReload.poll()) != null)
+		while ((pos = queue.poll()) != null)
 		{
 			if (positionsToRequeue.contains(pos))
 			{
@@ -866,11 +873,11 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 				else if (renderSection.canRender())
 				{
 					// the walk loads it again after first time loads
-					renderSection.renderDataDirty = true;
+					renderSection.requestReload(isNeighbor);
 				}
 			}
 		}
-		this.sectionsToReload.addAll(positionsToRequeue);
+		queue.addAll(positionsToRequeue);
 	}
 	private void loadQueuedSections(DhBlockPos2D playerPos, HashSet<LodRenderSection> nodesNeedingLoading)
 	{
@@ -969,8 +976,10 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 			LodRenderSection renderSection = loadSectionList.get(i);
 			if (!renderSection.gpuUploadInProgress() 
 				&& !renderSection.gpuUploadComplete()
+				&& renderSection.readyToLoad()
 				&& renderSection.uploadRenderDataToGpuAsync())
 			{
+				renderSection.clearReloadRequest();
 				queuedCount++;
 			}
 		}
@@ -1513,7 +1522,7 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 		for (EDhDirection direction : EDhDirection.CARDINAL_COMPASS)
 		{
 			long adjacentPos = DhSectionPos.getAdjacentPos(pos, direction);
-			this.sectionsToReload.add(adjacentPos);
+			this.neighborsToReload.add(adjacentPos);
 		}
 		
 		// fluid diagonals are only used at the block detail level
@@ -1522,10 +1531,10 @@ public class LodQuadTree extends QuadTree<LodRenderSection> implements IDebugRen
 			// diagonal sections use this section's corner for their fluid surfaces
 			long northPos = DhSectionPos.getAdjacentPos(pos, EDhDirection.NORTH);
 			long southPos = DhSectionPos.getAdjacentPos(pos, EDhDirection.SOUTH);
-			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.WEST));
-			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.EAST));
-			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.WEST));
-			this.sectionsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.EAST));
+			this.neighborsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.WEST));
+			this.neighborsToReload.add(DhSectionPos.getAdjacentPos(northPos, EDhDirection.EAST));
+			this.neighborsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.WEST));
+			this.neighborsToReload.add(DhSectionPos.getAdjacentPos(southPos, EDhDirection.EAST));
 		}
 	}
 	

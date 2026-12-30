@@ -96,6 +96,20 @@ public class LodRenderSection implements IDebugRenderable, AutoCloseable
 	 * for re-creating missing nodes.
 	 */
 	public volatile boolean renderDataDirty = false;
+	
+	/** 
+	 * While terrain is generated a section's data and its neighbors' change many times in a row,
+	 * it's enough to build it again once that has calmed down. Only used by the quad tree's tick.
+	 */
+	private static final long OWN_SETTLE_MS = 300;
+	private static final long OWN_MAX_WAIT_MS = 2_000;
+	private static final long OTHER_SETTLE_MS = 2_000;
+	private static final long OTHER_MAX_WAIT_MS = 10_000;
+	private long firstReloadRequestMs = 0;
+	private long lastReloadRequestMs = 0;
+	/** false if only neighbors have changed, or data this section only summarizes */
+	private boolean ownBlocksChanged = false;
+	
 	public boolean queuedMissingSectionsForRetrieval = false;
 	
 	/** this reference is necessary so we can determine what VBO to render */
@@ -148,6 +162,35 @@ public class LodRenderSection implements IDebugRenderable, AutoCloseable
 	// render data generation and uploading //
 	//======================================//
 	//region render data uploading
+	
+	public void requestReload(boolean isNeighbor)
+	{
+		long now = System.currentTimeMillis();
+		if (this.firstReloadRequestMs == 0)
+		{
+			this.firstReloadRequestMs = now;
+		}
+		this.lastReloadRequestMs = now;
+		this.ownBlocksChanged |= !isNeighbor && DhSectionPos.getDetailLevel(this.pos) == DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL;
+		this.renderDataDirty = true;
+	}
+	/** @return false if the section can be drawn as it is and more changes are likely to follow soon */
+	public boolean readyToLoad()
+	{
+		if (!this.canRender() || this.firstReloadRequestMs == 0)
+		{
+			return true;
+		}
+		
+		long now = System.currentTimeMillis();
+		return now - this.lastReloadRequestMs >= (this.ownBlocksChanged ? OWN_SETTLE_MS : OTHER_SETTLE_MS)
+			|| now - this.firstReloadRequestMs >= (this.ownBlocksChanged ? OWN_MAX_WAIT_MS : OTHER_MAX_WAIT_MS);
+	}
+	public void clearReloadRequest()
+	{
+		this.firstReloadRequestMs = 0;
+		this.ownBlocksChanged = false;
+	}
 	
 	/** @return true if the upload started, false if it wasn't able to for any reason */
 	public synchronized boolean uploadRenderDataToGpuAsync()
