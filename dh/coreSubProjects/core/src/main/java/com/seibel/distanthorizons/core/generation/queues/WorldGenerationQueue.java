@@ -68,6 +68,9 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	private static final DebugWireframeHandler DEBUG_RENDERER = SingletonInjector.INSTANCE.get(DebugWireframeHandler.class);
 	
 	
+	/** the queues of all levels, which share one thread pool, lock before using */
+	private static final Set<WorldGenerationQueue> OPEN_QUEUES = new HashSet<>();
+	
 	private final IDhApiWorldGenerator generator;
 	private final IDhServerLevel level;
 	
@@ -108,6 +111,7 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		LOGGER.info("Creating world gen queue");
 		this.generator = generator;
 		this.level = level;
+		synchronized (OPEN_QUEUES) { OPEN_QUEUES.add(this); }
 		
 		DEBUG_RENDERER.register(this, Config.Client.Advanced.Debugging.DebugWireframe.showWorldGenQueue);
 		LOGGER.info("Created world gen queue");
@@ -780,12 +784,19 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		
 		LOGGER.info("Shutting down world generator thread pool...");
 		
-		PriorityTaskPicker.Executor executor = ThreadPoolUtil.getWorldGenExecutor();
-		if (executor != null)
+		synchronized (OPEN_QUEUES)
 		{
-			int queueSize = executor.getQueueSize();
-			executor.clearQueue();
-			LOGGER.info("World generator thread pool shutdown with [" + queueSize + "] incomplete tasks.");
+			OPEN_QUEUES.remove(this);
+			
+			// Only for the last level: other levels' tasks would be lost without ever completing 
+			// and those levels would stop generating.
+			PriorityTaskPicker.Executor executor = ThreadPoolUtil.getWorldGenExecutor();
+			if (executor != null && OPEN_QUEUES.isEmpty())
+			{
+				int queueSize = executor.getQueueSize();
+				executor.clearQueue();
+				LOGGER.info("World generator thread pool shutdown with [" + queueSize + "] incomplete tasks.");
+			}
 		}
 		
 		this.inProgressGenTasksByLodPos.values().forEach((inProgressWorldGenTaskGroup) -> inProgressWorldGenTaskGroup.future.cancel(true));
