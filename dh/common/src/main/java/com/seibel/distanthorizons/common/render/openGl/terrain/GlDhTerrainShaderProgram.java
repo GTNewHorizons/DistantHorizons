@@ -21,7 +21,9 @@ import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftGLWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.LightMapWrapper;
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.dataObjects.render.ColumnRenderSource;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
+import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.QuadFaceRanges;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -58,6 +60,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public static final int GL_RECORD_BOUND_INDEX = 4;
 	
 	private static final DhVec3f MODEL_POS = new DhVec3f();
+	/** first quad and quad count of up to 4 ranges */
+	private final int[] visibleRanges = new int[8];
 	/** single event object used to reduce GC pressure */
 	private static final DhApiBeforeBufferRenderEvent.EventParam BEFORE_BUFFER_RENDER_EVENT_PARAM = new DhApiBeforeBufferRenderEvent.EventParam();
 	
@@ -421,6 +425,12 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		boolean bindQuadRecords = (renderEventParam.renderDefinition.getTerrainVertexFormat() == EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META);
 		
 		
+		// with curvature a face's direction isn't enough to tell if it can be seen
+		float curveRatio = Config.Client.Advanced.Graphics.Experimental.earthCurveRatio.get();
+		boolean skipHiddenFaces = bindQuadRecords
+			&& !renderWireframe
+			&& curveRatio >= -1.0f && curveRatio <= 1.0f;
+		
 		if (bufferContainers != null)
 		{
 			for (int lodIndex = 0; lodIndex < bufferContainers.size(); lodIndex++)
@@ -497,10 +507,23 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 							LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
 							LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, vbo.getRecordTextureId());
 						}
-						LWJGL.glDrawElements(
-							GL11.GL_TRIANGLES,
-							indexCount,
-							vbo.getQuadIBO().getGlType(), 0);
+						int glType = vbo.getQuadIBO().getGlType();
+						QuadFaceRanges faceRanges = skipHiddenFaces ? vbo.getFaceRanges() : null;
+						if (faceRanges == null)
+						{
+							LWJGL.glDrawElements(GL11.GL_TRIANGLES, indexCount, glType, 0);
+						}
+						else
+						{
+							int blockWidth = ColumnRenderSource.WIDTH << apiBufferContainer.getDetailLevel();
+							int rangeCount = faceRanges.getVisibleRanges(MODEL_POS.x, MODEL_POS.y, MODEL_POS.z, blockWidth, this.visibleRanges);
+							int bytesPerIndex = (glType == GL11.GL_UNSIGNED_INT) ? Integer.BYTES : ((glType == GL11.GL_UNSIGNED_SHORT) ? Short.BYTES : Byte.BYTES);
+							for (int rangeIndex = 0; rangeIndex < rangeCount; rangeIndex++)
+							{
+								int quadCount = this.visibleRanges[(rangeIndex * 2) + 1];
+								LWJGL.glDrawElements(GL11.GL_TRIANGLES, quadCount * 6, glType, this.visibleRanges[rangeIndex * 2] * 6 * bytesPerIndex);
+							}
+						}
 						
 						vbo.unbind();
 						vbo.getQuadIBO().unbind();

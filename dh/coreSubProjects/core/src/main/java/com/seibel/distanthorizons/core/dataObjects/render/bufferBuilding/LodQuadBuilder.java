@@ -74,7 +74,7 @@ public class LodQuadBuilder implements AutoCloseable
 	/** the shader pulls these toward the camera */
 	private static final byte FLAT_NEAR_SIDE_FLAG           =     0b10;
 	/** quad record flags (bits 3-5), bits 0-2 contain direction data */
-	private static final int RECORD_MODEL_FLAG              =   0b1000;
+	static final int RECORD_MODEL_FLAG              =   0b1000;
 	private static final int RECORD_MODEL_UV_FLAG           =  0b10000;
 	private static final int RECORD_FLAT_NEAR_SIDE_FLAG     = 0b100000;
 	
@@ -84,7 +84,7 @@ public class LodQuadBuilder implements AutoCloseable
 	private static final int RECORD_PLANT_OFFSET_MASK = 0x3FF;
 	private static final int RECORD_PLANT_OFFSET_Y_SHIFT = 10;
 	private static final int RECORD_PLANT_OFFSET_Z_SHIFT = 20;
-	private static final int RECORD_DIRECTION_AND_FLAGS_SHIFT = 8;
+	static final int RECORD_DIRECTION_AND_FLAGS_SHIFT = 8;
 	/** box records store their column detail level in the last word's upper padding */
 	private static final int RECORD_DETAIL_LEVEL_SHIFT = 16;
 	/** drops are stored in 256ths of a block */
