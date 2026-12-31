@@ -41,7 +41,10 @@ import com.seibel.distanthorizons.coreapi.util.ColorUtil;
 import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.util.RenderDataPointUtil;
 import com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView;
+import com.seibel.distanthorizons.core.dataObjects.transformers.FullDataToRenderDataTransformer;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Arrays;
 
 /**
  * Used to populate the buffers in a {@link ColumnRenderSource} object.
@@ -143,6 +146,7 @@ public class ColumnRenderBufferBuilder
 			adjColumnViews[EDhDirection.WEST.compassIndex] = westAdjView;
 			short[] flowingFaceTileIds = new short[EDhDirection.ALL.length];
 			int[] adjustedFaceColors = new int[EDhDirection.ALL.length];
+			int[] snowTopFaceColors = null;
 			boolean[] hiddenModelSides = new boolean[EDhDirection.ALL.length];
 			byte[] modelSideLights = new byte[EDhDirection.ALL.length];
 			BlockRenderSet[] setsByPaletteIndex = getSetsByPaletteIndex(renderSource);
@@ -403,6 +407,19 @@ public class ColumnRenderBufferBuilder
 							faceTileIdsByDirectionOrdinal = flowingFaceTileIds;
 						}
 						
+						// thin snow on leaves hides their texture
+						if (faceTileIdsByDirectionOrdinal != null
+							&& RenderDataPointUtil.hasSnowTop(data))
+						{
+							System.arraycopy(faceTileIdsByDirectionOrdinal, 0, flowingFaceTileIds, 0, flowingFaceTileIds.length);
+							flowingFaceTileIds[EDhDirection.UP.faceIndex] = BlockRenderRegistry.UNTEXTURED_ID;
+							faceTileIdsByDirectionOrdinal = flowingFaceTileIds;
+							snowTopFaceColors = snowTopFaceColors == null ? new int[faceColors.length] : snowTopFaceColors;
+							System.arraycopy(faceColors, 0, snowTopFaceColors, 0, faceColors.length);
+							snowTopFaceColors[EDhDirection.UP.faceIndex] = FullDataToRenderDataTransformer.getSnowTopColor();
+							faceColors = snowTopFaceColors;
+						}
+						
 						addRenderDataPointToBuilder(
 							clientLevelWrapper, phantomArrayCheckout,
 							data, topDataPoint, bottomDataPoint,
@@ -469,6 +486,13 @@ public class ColumnRenderBufferBuilder
 							? BlockRenderSet.USE_LOD_COLOR
 							: applyColorSettings(faceColors[faceIndex], saturationMultiplier, brightnessMultiplier);
 					}
+					finalFaceColors = adjustedFaceColors;
+				}
+				else if (RenderDataPointUtil.hasSnowTop(renderData))
+				{
+					// leaves with thin snow on them keep their own color at the sides
+					Arrays.fill(adjustedFaceColors, BlockRenderSet.USE_LOD_COLOR);
+					adjustedFaceColors[EDhDirection.UP.faceIndex] = applyColorSettings(FullDataToRenderDataTransformer.getSnowTopColor(), saturationMultiplier, brightnessMultiplier);
 					finalFaceColors = adjustedFaceColors;
 				}
 				break;

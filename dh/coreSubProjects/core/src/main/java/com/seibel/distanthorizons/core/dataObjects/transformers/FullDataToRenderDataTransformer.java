@@ -66,6 +66,9 @@ public class FullDataToRenderDataTransformer
 	
 	private static HashSet<IBlockStateWrapper> snowLayerBlockStates = null;
 	
+	/** Drawn on top of leaves with thin snow, see {@link #getSnowTopColor()} */
+	private static volatile int snowTopColor = ColorUtil.WHITE;
+	
 	
 	
 	//==============================//
@@ -502,6 +505,17 @@ public class FullDataToRenderDataTransformer
 					}
 				}
 			}
+			
+			// 1.7.10 has a number instead of properties, 0 is one layer
+			for (int meta = 0; meta <= 2; meta++)
+			{
+				String name = "minecraft:snow_layer" + ((meta == 0) ? "" : ":" + meta);
+				IBlockStateWrapper wrapper = WRAPPER_FACTORY.deserializeBlockStateWrapperOrGetDefault(name, levelWrapper);
+				if (wrapper.getSerialString().equals(name))
+				{
+					snowLayerBlockStates.add(wrapper);
+				}
+			}
 		}
 		
 		int caveCullingMaxY = Config.Client.Advanced.Graphics.Culling.caveCullingHeight.get() - levelWrapper.getMinHeight();
@@ -525,6 +539,7 @@ public class FullDataToRenderDataTransformer
 		// there are several instances where we'll want
 		// to copy the top datapoint down and override the one below it
 		int colorToApplyToNextBlock = -1;
+		boolean snowOnNextBlock = false;
 		int skylightToApplyToNextBlock = -1;
 		int blocklightToApplyToNextBlock = -1;
 		
@@ -605,6 +620,7 @@ public class FullDataToRenderDataTransformer
 				// doing so can cause weird lighting behavior for cave berries
 				// when hanging above water
 				colorToApplyToNextBlock = -1;
+				snowOnNextBlock = false;
 				skylightToApplyToNextBlock = -1;
 				blocklightToApplyToNextBlock = -1;
 				airAfterLastBlock = true;
@@ -779,6 +795,8 @@ public class FullDataToRenderDataTransformer
 						// below it, if not done grass will appear as gray
 						int snowColor = levelWrapper.getBlockColor(mutableBlockPos, biome, fullDataSource, block);
 						colorToApplyToNextBlock = ColorUtil.setAlpha(snowColor, 255);
+						snowTopColor = colorToApplyToNextBlock;
+						snowOnNextBlock = true;
 					}
 					else //if (isWaterSurfaceReplacement)
 					{
@@ -836,7 +854,20 @@ public class FullDataToRenderDataTransformer
 			}
 			
 			
+			// thin snow only covers the top of leaves, their sides stay green
+			boolean hasSnowTop = snowOnNextBlock && block.getMaterialId() == EDhApiBlockMaterial.LEAVES.index;
+			snowOnNextBlock = false;
+			if (hasSnowTop)
+			{
+				colorToApplyToNextBlock = -1;
+			}
+			byte materialId = hasSnowTop ? RenderDataPointUtil.SNOWY_LEAVES_MATERIAL_ID : block.getMaterialId();
+			
+			
+			
 			int color;
+			// the color of everything but the top block if that one is covered by something
+			int colorBelowTop = 0;
 			// use the override values if necessary
 			if (colorToApplyToNextBlock == -1)
 			{
@@ -869,6 +900,15 @@ public class FullDataToRenderDataTransformer
 				
 				color = colorToApplyToNextBlock;
 				colorToApplyToNextBlock = -1;
+				if (!block.isLiquid()
+					&& blockHeight > 1)
+				{
+					int ownColor = levelWrapper.getBlockColor(mutableBlockPos, biome, fullDataSource, block);
+					if (ColorUtil.getAlpha(ownColor) != 0)
+					{
+						colorBelowTop = ownColor;
+					}
+				}
 				
 				// use the skylight override if present
 				if (skylightToApplyToNextBlock != -1)
@@ -910,6 +950,7 @@ public class FullDataToRenderDataTransformer
 			if (color == lastColor 
 				&& bottomY + blockHeight == lastBottom  
 				&& renderDataIndex > 0
+				&& !hasSnowTop
 				&& canMergeBlocks(block, lastBlock, modelsInThisColumn))
 			{
 				//replace the previous block with new bottom
@@ -921,7 +962,18 @@ public class FullDataToRenderDataTransformer
 			{
 				// add the block
 				isColumnVoid = false;
-				long columnData = RenderDataPointUtil.createDataPoint(bottomY + blockHeight, bottomY, color, skyLight, blockLight, block.getMaterialId());
+				if (colorBelowTop != 0
+					&& colorBelowTop != color
+					&& blockHeight > 1)
+				{
+					// a trunk with snow on it or stone below a plant is only covered at the top,
+					// there's always room since what covers it wasn't added
+					renderColumnData.set(renderDataIndex, RenderDataPointUtil.createDataPoint(bottomY + blockHeight, bottomY + blockHeight - 1, color, skyLight, blockLight, materialId));
+					renderDataIndex++;
+					blockHeight--;
+					color = colorBelowTop;
+				}
+				long columnData = RenderDataPointUtil.createDataPoint(bottomY + blockHeight, bottomY, color, skyLight, blockLight, materialId);
 				renderColumnData.set(renderDataIndex, columnData);
 				renderDataIndex++;
 			}
@@ -943,6 +995,9 @@ public class FullDataToRenderDataTransformer
 			renderColumnData.set(0, RenderDataPointUtil.EMPTY_DATA);
 		}
 	}
+	
+	/** The color of the top of leaves with thin snow, the snow has no color of its own in the render data */
+	public static int getSnowTopColor() { return snowTopColor; }
 	
 	/** Mixes the block's color into the water's color, the water keeps its see-through alpha */
 	private static int tintWaterColor(int waterColor, int blockColor)

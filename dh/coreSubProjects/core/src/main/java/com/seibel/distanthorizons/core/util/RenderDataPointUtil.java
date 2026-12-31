@@ -103,6 +103,11 @@ public class RenderDataPointUtil
 	public final static long BLOCK_LIGHT_MASK = 0xF;
 	public final static long SKY_LIGHT_MASK = 0xF;
 	public final static long IRIS_BLOCK_MATERIAL_ID_MASK = 0xF;
+	/** 
+	 * Stored for leaves with thin snow on top, all other materials are in use. 
+	 * Air's other datapoints are invisible. 
+	 */
+	public final static byte SNOWY_LEAVES_MATERIAL_ID = EDhApiBlockMaterial.AIR.index;
 	public final static long COMPARE_SHIFT = 0b111;
 	
 	public final static long MAX_Y_SHIFTED_MASK = MAX_Y_MASK << MAX_Y_SHIFT;
@@ -215,7 +220,14 @@ public class RenderDataPointUtil
 	public static byte getLightSky(long dataPoint) { return (byte) ((dataPoint >>> SKY_LIGHT_SHIFT) & SKY_LIGHT_MASK); }
 	public static byte getLightBlock(long dataPoint) { return (byte) ((dataPoint >>> BLOCK_LIGHT_SHIFT) & BLOCK_LIGHT_MASK); }
 	
-	public static byte getBlockMaterialId(long dataPoint) { return (byte) ((dataPoint >>> IRIS_BLOCK_MATERIAL_ID_SHIFT) & IRIS_BLOCK_MATERIAL_ID_MASK); }
+	public static byte getBlockMaterialId(long dataPoint) { return hasSnowTop(dataPoint) ? EDhApiBlockMaterial.LEAVES.index : getStoredMaterialId(dataPoint); }
+	private static byte getStoredMaterialId(long dataPoint) { return (byte) ((dataPoint >>> IRIS_BLOCK_MATERIAL_ID_SHIFT) & IRIS_BLOCK_MATERIAL_ID_MASK); }
+	/** @return true for leaves whose top is covered by thin snow */
+	public static boolean hasSnowTop(long dataPoint)
+	{
+		return getStoredMaterialId(dataPoint) == SNOWY_LEAVES_MATERIAL_ID
+			&& ((dataPoint >>> ALPHA_SHIFT) & ALPHA_MASK) != 0;
+	}
 	
 	
 	public static boolean hasZeroHeight(long dataPoint) { return (((dataPoint >>> MIN_Y_SHIFT) & MIN_MAX_Y_MASK) == 0); }
