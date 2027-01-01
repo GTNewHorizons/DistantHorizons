@@ -8,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class DelayedDataSourceSaveCache extends AbstractDelayedSaveCache<FullDataSourceV2, DelayedDataSourceSaveCache.DataSourceSaveObjContainer>
 {
@@ -40,6 +41,26 @@ public class DelayedDataSourceSaveCache extends AbstractDelayedSaveCache<FullDat
 	//region
 	
 	public void writeToMemoryAndQueueSave(@NotNull FullDataSourceV2 inputObj) { super.writeToMemoryAndQueueSave(inputObj.getPos(), inputObj); }
+	
+	/** Removes the unsaved data for this position without saving it. */
+	public void discard(long pos)
+	{
+		ReentrantLock lockForPos = this.saveLockContainer.getLockForPos(pos);
+		try
+		{
+			lockForPos.lock();
+			
+			DataSourceSaveObjContainer container = this.saveContainerByPosition.remove(pos);
+			if (container != null)
+			{
+				container.dataSource.close();
+			}
+		}
+		finally
+		{
+			lockForPos.unlock();
+		}
+	}
 	
 	@Override 
 	protected DataSourceSaveObjContainer createEmptySaveObjContainer(long inputPos) { return new DataSourceSaveObjContainer(inputPos); }

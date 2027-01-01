@@ -31,4 +31,12 @@ public interface IDhServerLevel extends IDhLevel
 	/** Saves the given chunk hashes, all in one transaction. */
 	void saveChunkHashes(Map<DhChunkPos, Integer> chunkHashByPos);
 	
+	/**
+	 * Marks the LOD of the 4x4 chunk section containing this chunk as not generated,
+	 * so world generation creates it again, e.g. because the chunk changed after its LOD was built
+	 * and the change can't be read anymore. The old LOD stays visible until then. <br>
+	 * Synchronous, the change is written to the database once this returns.
+	 */
+	void regenerateLod(DhChunkPos chunkPos);
+	
 }
