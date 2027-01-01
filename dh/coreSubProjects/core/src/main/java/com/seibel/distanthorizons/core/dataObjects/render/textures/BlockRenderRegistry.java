@@ -266,8 +266,9 @@ public class BlockRenderRegistry
 			anyFaceTextured |= (faceTileIds[faceIndex] != UNTEXTURED_ID);
 		}
 		
-		// only pillars have a top that doesn't match the LOD's color
-		if (!blockState.isRotatedPillar())
+		// pillars and API overwritten textures might have a top texture that doesn't match the LOD's color
+		if (!blockState.isRotatedPillar()
+			&& !blockState.allowApiTextureOverride())
 		{
 			faceColors[EDhDirection.UP.faceIndex] = BlockRenderSet.USE_LOD_COLOR;
 		}

@@ -19,6 +19,7 @@
 
 package com.seibel.distanthorizons.common.wrappers.block;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockColorOverrideEvent;
 import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -29,6 +30,7 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable;
 import com.seibel.distanthorizons.common.wrappers.McObjectConverter;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
+import com.seibel.distanthorizons.core.util.RenderDataPointUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 #if MC_VER <= MC_1_7_10
@@ -139,6 +141,8 @@ public class ClientBlockStateColorCache
 	#endif
 	
 	private static final int FLOWER_COLOR_SCALE = 5;
+	/** the closest to solid an LOD can be without being opaque */
+	private static final int MAX_TRANSPARENT_ALPHA = 255 - (1 << RenderDataPointUtil.ALPHA_DOWNSIZE_SHIFT);
 	
 	
 	
@@ -748,7 +752,7 @@ public class ClientBlockStateColorCache
 			// don't try tinting blocks that don't support our method of tint getting
 			if (BROKEN_BLOCK_STATES.contains(this.blockState))
 			{
-				return this.baseColor;
+				return this.applyRenderPassOverride(this.baseColor);
 			}
 			
 			
@@ -942,7 +946,21 @@ public class ClientBlockStateColorCache
 			returnColor = eventParam.getColorAsInt();
 		}
 		
-		return returnColor;
+		return this.applyRenderPassOverride(returnColor);
+	}
+	/** DH picks the render pass from the color's alpha */
+	private int applyRenderPassOverride(int color)
+	{
+		EDhApiTerrainRenderPass renderPass = this.blockStateWrapper.getRenderPassOverride();
+		if (renderPass == null)
+		{
+			return color;
+		}
+
+		int alpha = (renderPass == EDhApiTerrainRenderPass.TRANSPARENT)
+			? Math.min(ColorUtil.getAlpha(color), MAX_TRANSPARENT_ALPHA)
+			: 255;
+		return ColorUtil.setAlpha(color, alpha);
 	}
 	
 	public boolean getNeedPostTinting() { return this.needPostTinting; }

@@ -4,10 +4,14 @@ import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.objects.math.DhApiMat4f;
 import com.seibel.distanthorizons.core.api.internal.rendering.DhRenderState;
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
+import com.seibel.distanthorizons.core.util.RenderUtil;
 import com.seibel.distanthorizons.core.util.math.DhMat4f;
 import com.seibel.distanthorizons.core.util.math.DhVec3f;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
+import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IClientLevelWrapper;
 import com.seibel.distanthorizons.coreapi.util.MathUtil;
 
@@ -18,6 +22,7 @@ import com.seibel.distanthorizons.coreapi.util.MathUtil;
 public class CameraZoom
 {
 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
+	private static final IIrisAccessor IRIS_ACCESSOR = ModAccessorInjector.INSTANCE.get(IIrisAccessor.class);
 	
 	public static final double NOT_ZOOMED_MAGNIFICATION = 1.0;
 	
@@ -36,6 +41,9 @@ public class CameraZoom
 	
 	public static final CameraZoom INSTANCE = CameraZoom.createNotZoomed();
 	private static final CameraZoom NOT_ZOOMED = CameraZoom.createNotZoomed();
+
+	/** re-used to reduce GC pressure */
+	private static final DhApiMat4f IRIS_INVERSE_MVM_PROJECTION_MATRIX = new DhApiMat4f();
 	
 	
 	
@@ -241,6 +249,15 @@ public class CameraZoom
 		// the screen center is at 0, 0
 		float ndcZ = (renderParams.renderDefinition.getDepthRange() == EDhApiDepthRange.ZERO_TO_POS_ONE) ? centerDepth : (centerDepth * 2.0f) - 1.0f;
 		DhApiMat4f inverseMvmProjectionMatrix = renderParams.dhInverseMvmProjectionMatrix;
+		if (IRIS_ACCESSOR != null
+			&& IRIS_ACCESSOR.isShaderPackInUse())
+		{
+			// Iris doesn't limit its near clip plane
+			inverseMvmProjectionMatrix = IRIS_INVERSE_MVM_PROJECTION_MATRIX;
+			RenderUtil.setProjectionMatrix(inverseMvmProjectionMatrix, renderParams.mcProjectionMatrix, renderParams.renderDefinition, renderParams.nearClipPlane);
+			inverseMvmProjectionMatrix.multiply(renderParams.dhModelViewMatrix);
+			inverseMvmProjectionMatrix.invert();
+		}
 		float cameraOffsetX = (inverseMvmProjectionMatrix.m02 * ndcZ) + inverseMvmProjectionMatrix.m03;
 		float cameraOffsetZ = (inverseMvmProjectionMatrix.m22 * ndcZ) + inverseMvmProjectionMatrix.m23;
 		float cameraOffsetW = (inverseMvmProjectionMatrix.m32 * ndcZ) + inverseMvmProjectionMatrix.m33;
@@ -248,6 +265,17 @@ public class CameraZoom
 		this.crosshairTargetBlockPosX = renderParams.exactCameraPosition.x + (cameraOffsetX / cameraOffsetW);
 		this.crosshairTargetBlockPosZ = renderParams.exactCameraPosition.z + (cameraOffsetZ / cameraOffsetW);
 		this.hasCrosshairTarget = true;
+	}
+	/** Returns the crosshair target while zoomed in, otherwise the given position */
+	public DhBlockPos2D getTargetBlockPos(DhBlockPos2D playerPos)
+	{
+		if (this.magnification > NOT_ZOOMED_MAGNIFICATION
+			&& this.hasCrosshairTarget)
+		{
+			return new DhBlockPos2D((int) this.crosshairTargetBlockPosX, (int) this.crosshairTargetBlockPosZ);
+		}
+
+		return playerPos;
 	}
 	
 	//endregion

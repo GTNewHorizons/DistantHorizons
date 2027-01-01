@@ -9,6 +9,7 @@ import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
+import com.seibel.distanthorizons.api.interfaces.render.IDhApiBlazeTextureWrapper;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.*;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.common.render.blaze.objects.BlazeGenericObjectVertexContainer;
@@ -60,7 +61,7 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	public boolean isNativeRenderer() { return false; }
 	
 	@Override
-	public EDhApiTerrainVertexFormat getTerrainVertexFormat() { return EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
+	public EDhApiTerrainVertexFormat getTerrainVertexFormat() { return EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META; }
 	
 	@Override
 	public int getPriority() { return IOverrideInjector.CORE_PRIORITY; }
@@ -107,6 +108,7 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	@Override public IDhApiGenericRenderer getGenericRenderer() { return BlazeDhGenericObjectRenderer.INSTANCE; }
 	@Override public IDhApiBlockTextureAtlas getTextureAtlasWrapper() { return BlazeBlockTextureAtlas.INSTANCE; }
 	@Override public IDhApiModelTable getModelTableWrapper() { return BlazeModelQuadTable.INSTANCE; }
+	@Override public IDhApiBlazeTextureWrapper getDepthTextureWrapper() { return BlazeDhMetaRenderer.INSTANCE.dhDepthTextureWrapper; }
 	
 	//endregion singletons
 	

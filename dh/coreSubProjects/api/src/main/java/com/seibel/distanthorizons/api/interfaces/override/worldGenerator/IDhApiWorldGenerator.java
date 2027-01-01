@@ -175,9 +175,9 @@ public interface IDhApiWorldGenerator extends Closeable, IDhApiOverrideable
 	 * Code to get the block position for a data source's relative X/Z position: <br>
 	 * <code>
 	 * // 16 = a chunk's width in blocks
-	 * // (1 << detailLevel) = a LOD's width in blocks
-	 * int blockX = chunkPosMinX * 16 + (relativeX * (1 << detailLevel)); <br>
-	 * int blockZ = chunkPosMinZ * 16 + (relativeZ * (1 << detailLevel));
+	 * // (1 {@literal <<} detailLevel) = a LOD's width in blocks
+	 * int blockX = chunkPosMinX * 16 + (relativeX * (1 {@literal <<} detailLevel)); <br>
+	 * int blockZ = chunkPosMinZ * 16 + (relativeZ * (1 {@literal <<} detailLevel));
 	 * </code>
 	 * 
 	 * @implNote the default implementation of this method throws an {@link UnsupportedOperationException},

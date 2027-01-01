@@ -55,9 +55,14 @@ public class ColumnBox
 	//=========//
 	//region
 	
+	/**
+	 * Horizontal positions and widths (X and Z) are in LOD column units relative to the render section,
+	 * vertical positions and heights (Y) are in blocks. <br>
+	 * See {@link BufferQuad} for more info.
+	 */
 	public static void addBoxQuadsToBuilder(
 		LodQuadBuilder builder, PhantomArrayListCheckout phantomArrayCheckout, IClientLevelWrapper clientLevelWrapper,
-		short blockWidth, short yHeight,
+		short yHeight,
 		short minX, short minY, short minZ,
 		// the raw datapoint color is used for culling purposes and is handled separately to prevent culling issues when the color is modified
 		int color, int rawDataPointColor, byte irisBlockMaterialId, int blockId, byte skyLight, byte blockLight,
@@ -71,9 +76,13 @@ public class ColumnBox
 		// variable setup //
 		//================//
 		
-		short maxX = (short) (minX + blockWidth);
+		// horizontal widths are in column units (ie are relative to the LOD's detail level),
+		// so their width is always 1, see BufferQuad for more info.
+		final short horizontalWidth = 1;
+		
+		short maxX = (short) (minX + horizontalWidth);
 		short maxY = (short) (minY + yHeight);
-		short maxZ = (short) (minZ + blockWidth);
+		short maxZ = (short) (minZ + horizontalWidth);
 		byte skyLightTop = skyLight;
 		byte skyLightBottom = RenderDataPointUtil.doesDataPointExist(bottomData) ? RenderDataPointUtil.getLightSky(bottomData) : LodUtil.MIN_MC_LIGHT;
 		
@@ -129,7 +138,7 @@ public class ColumnBox
 				int topColor = getFaceColor(color, faceColors, EDhDirection.UP);
 				builder.addQuadUp(
 					minX, maxY, minZ, 
-					blockWidth, 
+					horizontalWidth, 
 					ColorUtil.applyShade(topColor, builder.getShade(EDhDirection.UP)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.UP),
 					irisBlockMaterialId, blockId, 
 					skyLightTop, blockLight, topDrops);
@@ -150,7 +159,7 @@ public class ColumnBox
 				int bottomColor = getFaceColor(color, faceColors, EDhDirection.DOWN);
 				builder.addQuadDown(
 					minX, minY, minZ, 
-					blockWidth, 
+					horizontalWidth, 
 					ColorUtil.applyShade(bottomColor, builder.getShade(EDhDirection.DOWN)), tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.DOWN), 
 					irisBlockMaterialId, blockId, 
 					skyLightBottom, blockLight);
@@ -177,7 +186,7 @@ public class ColumnBox
 					builder.addQuadAdj(
 						EDhDirection.NORTH, 
 						minX, minY, minZ, 
-						blockWidth, yHeight, 
+						horizontalWidth, yHeight, 
 						northColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.NORTH),
 						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
@@ -189,7 +198,7 @@ public class ColumnBox
 					adjCol, faceTileIdsByDirectionOrdinal,
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.NORTH, 
-					minX, minY, minZ, blockWidth, yHeight,
+					minX, minY, minZ, horizontalWidth, yHeight,
 					northColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
@@ -206,7 +215,7 @@ public class ColumnBox
 					builder.addQuadAdj(
 						EDhDirection.SOUTH, 
 						minX, minY, maxZ, 
-						blockWidth, yHeight, 
+						horizontalWidth, yHeight, 
 						southColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.SOUTH),
 						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
@@ -218,7 +227,7 @@ public class ColumnBox
 					adjCol, faceTileIdsByDirectionOrdinal,
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.SOUTH,
-					minX, minY, maxZ, blockWidth, yHeight,
+					minX, minY, maxZ, horizontalWidth, yHeight,
 					southColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
@@ -235,7 +244,7 @@ public class ColumnBox
 					builder.addQuadAdj(
 						EDhDirection.WEST, 
 						minX, minY, minZ, 
-						blockWidth, yHeight, 
+						horizontalWidth, yHeight, 
 						westColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.WEST),
 						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
@@ -247,7 +256,7 @@ public class ColumnBox
 					adjCol, faceTileIdsByDirectionOrdinal,
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.WEST, 
-					minX, minY, minZ, blockWidth, yHeight,
+					minX, minY, minZ, horizontalWidth, yHeight,
 					westColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
@@ -264,7 +273,7 @@ public class ColumnBox
 					builder.addQuadAdj(
 						EDhDirection.EAST, 
 						maxX, minY, minZ, 
-						blockWidth, yHeight, 
+						horizontalWidth, yHeight, 
 						eastColor, tryGetTextureId(faceTileIdsByDirectionOrdinal, EDhDirection.EAST),
 						irisBlockMaterialId, blockId, LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
 				}
@@ -276,7 +285,7 @@ public class ColumnBox
 					adjCol, faceTileIdsByDirectionOrdinal,
 					adjColumnSets,
 					adjSameDetailLevel, caveCullingMaxY, EDhDirection.EAST, 
-					maxX, minY, minZ, blockWidth, yHeight,
+					maxX, minY, minZ, horizontalWidth, yHeight,
 					eastColor, rawDataPointColor, irisBlockMaterialId, blockId, blockLight, topDrops, waterloggedModelSet);
 			}
 		}
@@ -435,7 +444,7 @@ public class ColumnBox
 		@NotNull ColumnRenderView adjColumnView, short @Nullable [] faceTileIdsByDirectionOrdinal,
 		AdjacentColumnSets adjColumnSets,
 		boolean adjacentIsSameDetailLevel, int caveCullingMaxY, EDhDirection direction,
-		short x, short yMin, short z, short horizontalBlockWidth, short ySize,
+		short x, short yMin, short z, short horizontalWidth, short ySize,
 		int color, int dataPointColor, byte irisBlockMaterialId, int blockId, byte blockLight, short topDrops, @Nullable BlockRenderSet waterloggedModelSet)
 	{
 		// pooled array
@@ -456,7 +465,7 @@ public class ColumnBox
 			builder.addQuadAdj(
 				direction, 
 				x, yMin, z, 
-				horizontalBlockWidth, ySize, 
+				horizontalWidth, ySize, 
 				color, tryGetTextureId(faceTileIdsByDirectionOrdinal, direction),
 				irisBlockMaterialId, blockId, 
 				LodUtil.MAX_MC_LIGHT, blockLight, topDrops, waterloggedModelSet, false);
@@ -476,8 +485,8 @@ public class ColumnBox
 		boolean onBorder = 
 			(direction == EDhDirection.WEST && x == 0)
 			|| (direction == EDhDirection.NORTH && z == 0)
-			|| (direction == EDhDirection.EAST && x == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)))
-			|| (direction == EDhDirection.SOUTH && z == ((horizontalBlockWidth) * (ColumnRenderSource.WIDTH)));
+			|| (direction == EDhDirection.EAST && x == ((horizontalWidth) * (ColumnRenderSource.WIDTH)))
+			|| (direction == EDhDirection.SOUTH && z == ((horizontalWidth) * (ColumnRenderSource.WIDTH)));
 		
 		int adjCount = adjColumnView.size;
 		
@@ -562,7 +571,7 @@ public class ColumnBox
 			&& faceTileIdsByDirectionOrdinal.length > BlockRenderRegistry.GRASS_OVERLAY_TILE_INDEX
 			&& faceTileIdsByDirectionOrdinal[BlockRenderRegistry.GRASS_SIDE_TILE_INDEX] != BlockRenderRegistry.UNTEXTURED_ID
 			// the texture would stretch on wider LODs
-			&& horizontalBlockWidth == 1
+			&& builder.getDetailLevel() == LodUtil.BLOCK_DETAIL_LEVEL
 			&& builder.drawsGrassTopBlock())
 		{
 			grassSideTileId = faceTileIdsByDirectionOrdinal[BlockRenderRegistry.GRASS_SIDE_TILE_INDEX];
@@ -590,7 +599,7 @@ public class ColumnBox
 			{
 				tryAddVerticalFaceWithSkyLightToBuilder(
 					builder, direction,
-					x, z, horizontalBlockWidth,
+					x, z, horizontalWidth,
 					grassSideColor, grassSideTileId,
 					irisBlockMaterialId, blockId, blockLight,
 					YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),
@@ -602,7 +611,7 @@ public class ColumnBox
 				{
 					tryAddVerticalFaceWithSkyLightToBuilder(
 						builder, direction,
-						x, z, horizontalBlockWidth,
+						x, z, horizontalWidth,
 						grassOverlayColor, grassOverlayTileId,
 						irisBlockMaterialId, blockId, blockLight,
 						YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),
@@ -616,7 +625,7 @@ public class ColumnBox
 			
 			tryAddVerticalFaceWithSkyLightToBuilder(
 				builder, direction,
-				x, z, horizontalBlockWidth,
+				x, z, horizontalWidth,
 				color, tryGetTextureId(faceTileIdsByDirectionOrdinal, direction),
 				irisBlockMaterialId, blockId, blockLight,
 				YSegmentUtil.getSkyLight(segment), YSegmentUtil.isCovered(segment),

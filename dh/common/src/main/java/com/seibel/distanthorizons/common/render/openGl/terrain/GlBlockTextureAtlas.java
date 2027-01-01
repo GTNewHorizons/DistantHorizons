@@ -178,7 +178,7 @@ public class GlBlockTextureAtlas implements IDhApiBlockTextureAtlas
 	//================//
 	//region
 	
-	private static class PixelUploadGlState implements AutoCloseable
+	public static class PixelUploadGlState implements AutoCloseable
 	{
 		private int unpackRowLength = 0;
 		private int unpackSkipPixels = 0;

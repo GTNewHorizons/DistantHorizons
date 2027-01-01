@@ -1,19 +1,29 @@
-// Decodes POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META quad records, see EDhApiTerrainVertexFormat.
-// Define DH_RGBA8_TEXEL_BUFFERS when the records and model quad table are RGBA8 texel buffers.
+// Decodes INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META quad records, see EDhApiTerrainVertexFormat.
+// Define DH_RGBA8_FORMATS when the model quad table and record texture are RGBA8.
 
-#ifdef DH_RGBA8_TEXEL_BUFFERS
-uniform samplerBuffer uQuadRecords;
+#ifdef DH_RGBA8_FORMATS
 uniform samplerBuffer uModelQuadTable;
 #else
-uniform usamplerBuffer uQuadRecords;
 uniform usamplerBuffer uModelQuadTable;
 #endif
+
+uniform sampler2D uQuadRecords;
+
+// the same as LodQuadBuilder.RECORD_TEXTURE_WIDTH
+const int DH_QUAD_RECORD_TEXTURE_WIDTH = 1024;
+
+vec4 dh_fetchRecordTexel(int texelIndex)
+{
+	return texelFetch(uQuadRecords, ivec2(texelIndex % DH_QUAD_RECORD_TEXTURE_WIDTH, texelIndex / DH_QUAD_RECORD_TEXTURE_WIDTH), 0);
+}
 
 // direction and flag bits of a record, see LodQuadBuilder
 const uint DH_RECORD_DIRECTION_MASK = 7u;
 const uint DH_RECORD_MODEL_FLAG = 8u;
 const uint DH_RECORD_MODEL_UV_FLAG = 16u;
 const uint DH_RECORD_FLAT_NEAR_SIDE_FLAG = 32u;
+// the detail level is stored in the last word, see LodQuadBuilder for more info
+const uint DH_RECORD_DETAIL_LEVEL_SHIFT = 16u;
 // flag bits of the per-vertex formats, see EDhApiTerrainVertexFormat
 const uint DH_MODEL_UV_FLAG = 1u;
 const uint DH_FLAT_NEAR_SIDE_FLAG = 2u;
@@ -51,19 +61,27 @@ uint dh_unpackRgba8Word(vec4 texel)
 	return bytes.x | (bytes.y << 8u) | (bytes.z << 16u) | (bytes.w << 24u);
 }
 
+/** 2 words of an RGBA16 texel */
+uvec2 dh_unpackRgba16Words(vec4 texel)
+{
+	uvec4 halves = uvec4(round(texel * 65535.0));
+	return uvec2(halves.x | (halves.y << 16u), halves.z | (halves.w << 16u));
+}
+
 /** words 0-3 and 4-7 of a record */
 void dh_readRecord(int recordIndex, out uvec4 firstWords, out uvec4 lastWords)
 {
-#ifdef DH_RGBA8_TEXEL_BUFFERS
+#ifdef DH_RGBA8_FORMATS
 	int firstTexel = recordIndex * 8;
 	for (int i = 0; i < 4; i++)
 	{
-		firstWords[i] = dh_unpackRgba8Word(texelFetch(uQuadRecords, firstTexel + i));
-		lastWords[i] = dh_unpackRgba8Word(texelFetch(uQuadRecords, firstTexel + 4 + i));
+		firstWords[i] = dh_unpackRgba8Word(dh_fetchRecordTexel(firstTexel + i));
+		lastWords[i] = dh_unpackRgba8Word(dh_fetchRecordTexel(firstTexel + 4 + i));
 	}
 #else
-	firstWords = texelFetch(uQuadRecords, recordIndex * 2);
-	lastWords = texelFetch(uQuadRecords, recordIndex * 2 + 1);
+	int firstTexel = recordIndex * 4;
+	firstWords = uvec4(dh_unpackRgba16Words(dh_fetchRecordTexel(firstTexel)), dh_unpackRgba16Words(dh_fetchRecordTexel(firstTexel + 1)));
+	lastWords = uvec4(dh_unpackRgba16Words(dh_fetchRecordTexel(firstTexel + 2)), dh_unpackRgba16Words(dh_fetchRecordTexel(firstTexel + 3)));
 #endif
 }
 
@@ -71,7 +89,7 @@ void dh_readRecord(int recordIndex, out uvec4 firstWords, out uvec4 lastWords)
 uvec4 dh_readModelCorner(int entryIndex, int corner)
 {
 	int texelIndex = entryIndex * 4 + corner;
-#ifdef DH_RGBA8_TEXEL_BUFFERS
+#ifdef DH_RGBA8_FORMATS
 	uvec4 words;
 	for (int i = 0; i < 4; i++)
 	{
@@ -149,6 +167,12 @@ DhVertex dh_decodeVertex(int vertexIndex)
 		return vertex;
 	}
 
+	// box records' horizontal positions and widths are in LOD column units,
+	// vertical positions and heights are in blocks
+	uint detailLevel = (lastWords.w >> DH_RECORD_DETAIL_LEVEL_SHIFT) & 0xFFu;
+	float columnBlockWidth = float(1u << detailLevel);
+	vec3 columnToBlockScale = vec3(columnBlockWidth, 1.0, columnBlockWidth);
+
 	// box face corner, the same as LodQuadBuilder.putQuad
 	ivec2 cornerBase = DH_DIRECTION_CORNERS[int(direction) * 4 + corner];
 	float widthEastWest = float(firstWords.z & 0xFFFFu);
@@ -176,7 +200,7 @@ DhVertex dh_decodeVertex(int vertexIndex)
 
 	// lowered fluid corners, in 256ths of a block
 	uint cornerDrop = (lastWords.y >> (8u * uint(corner))) & 0xFFu;
-	vertex.position = blockPos + cornerOffset - vec3(0.0, float(cornerDrop) / 256.0, 0.0);
+	vertex.position = ((blockPos + cornerOffset) * columnToBlockScale) - vec3(0.0, float(cornerDrop) / 256.0, 0.0);
 
 	uint microBits = dh_microOffsetBits(microOffset.x, 0u) | dh_microOffsetBits(microOffset.y, 2u) | dh_microOffsetBits(microOffset.z, 4u);
 	vertex.meta = (lastWords.w & 0xFFu) | (microBits << 8u);

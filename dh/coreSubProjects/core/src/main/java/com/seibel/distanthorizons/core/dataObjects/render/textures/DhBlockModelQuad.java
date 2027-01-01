@@ -49,10 +49,10 @@ public class DhBlockModelQuad
 	/** takes the block's tint color */
 	public final boolean tinted;
 	/**
-	 * vanilla draws the quad with ambient occlusion.
+	 * vanilla draws the quad with ambient occlusion, the API can override this.
 	 * Some models like tall grass skip it so they aren't too dark
 	 */
-	public final boolean ambientOcclusion;
+	public boolean ambientOcclusion;
 	
 	
 	

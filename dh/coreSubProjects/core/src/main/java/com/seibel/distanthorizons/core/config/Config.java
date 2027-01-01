@@ -184,7 +184,7 @@ public class Config
 					public static ConfigUIComment qualityHeader = new ConfigUIComment.Builder().setParentConfigClass(Quality.class).build();
 					
 					public static ConfigEntry<Integer> lodChunkRenderDistanceRadius = new ConfigEntry.Builder<Integer>()
-						.setMinDefaultMax(32, 256, 4096)
+						.setMinDefaultMax(32, 256, 2_000_000)
 						.comment("" +
 							"The radius of the mod's render distance. (measured in chunks)\n" +
 							"\n" +
@@ -2065,7 +2065,7 @@ public class Config
 				+ "If this value is empty, level key will be based on the server's seed hash.\n"
 				+ "")
 			.build();
-		
+
 		public static ConfigEntry<Integer> generationRequestRateLimit = new ConfigEntry.Builder<Integer>()
 			.setChatCommandName("generation.requestRateLimit")
 			.setMinDefaultMax(1, 20, 100)
@@ -2081,6 +2081,14 @@ public class Config
 			.comment("" +
 				"Defines the distance allowed to generate around the player." +
 				"")
+			.build();
+		
+		public static ConfigEntry<Boolean> savedLodsOnly = new ConfigEntry.Builder<Boolean>()
+			.setChatCommandName("generation.savedLodsOnly")
+			.setAppearance(EConfigEntryAppearance.ONLY_IN_FILE)
+			.set(false)
+			.comment("Send only the LODs that are already saved by the mod.\n"
+				+ "Note: Generator Plan must be enabled to allow requests.")
 			.build();
 		
 		

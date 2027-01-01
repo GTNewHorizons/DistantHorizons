@@ -20,12 +20,20 @@
 package com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding;
 
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.dataObjects.render.ColumnRenderSource;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.DhBlockModelQuad;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.util.LodUtil;
 import org.jetbrains.annotations.Nullable;
 
-/** Represents a render-able quad. */
+/**
+ * Represents a render-able quad. <br><br>
+ *
+ * Horizontal positions and widths (X and Z) are in LOD column units 
+ * (aka 1 width = 1 data source column) 
+ * relative to the render section's min corner (0 - 64, see {@link ColumnRenderSource#WIDTH}),
+ * vertical positions and heights (Y) are in blocks.
+ */
 public final class BufferQuad
 {
 	/**
@@ -33,22 +41,30 @@ public final class BufferQuad
 	 *
 	 * This could be increased beyond 2048, for use with
 	 * extremely low detail levels if the need arises.
+	 *
+	 * @see BufferQuad#getMaxMergeWidth(byte)
 	 */
-	public static final int NORMAL_MAX_QUAD_WIDTH = 2048;
+	public static final int NORMAL_MAX_QUAD_BLOCK_WIDTH = 2048;
 	/**
 	 * The maximum number of blocks wide a quad can be
 	 * when {@link Config.Client.Advanced.Graphics.Experimental#earthCurveRatio earthCurveRatio}
 	 * is enabled.
+	 *
+	 * @see BufferQuad#getMaxMergeWidth(byte)
 	 */
-	public static final int MAX_QUAD_WIDTH_FOR_EARTH_CURVATURE = LodUtil.CHUNK_WIDTH;
+	public static final int MAX_QUAD_BLOCK_WIDTH_FOR_EARTH_CURVATURE = LodUtil.CHUNK_WIDTH;
 	
 	
-	public short x;
-	public short y;
-	public short z;
+	/** in column units */
+	public short colX;
+	/** in blocks */
+	public short blockY;
+	/** in column units */
+	public short colZ;
 	
+	/** in column units */
 	public short widthEastWest;
-	/** This is both North/South and Up/Down since the merging logic is the same either way */
+	/** This is both North/South and Up/Down since the merging logic is the same either way. */
 	public short widthNorthSouthOrHeight;
 	
 	public int color;
@@ -92,7 +108,7 @@ public final class BufferQuad
 	
 	public BufferQuad() {}
 	
-	public void set(short x, short y, short z, short widthEastWest, short widthNorthSouthOrHeight,
+	public void set(short colX, short blockY, short colZ, short widthEastWest, short widthNorthSouthOrHeight,
 		int color, short textureTileId, byte irisBlockMaterialId, int blockId, byte skylight, byte blockLight,
 		EDhDirection direction)
 	{
@@ -106,9 +122,9 @@ public final class BufferQuad
 			throw new IllegalArgumentException("Negative sized quad!");
 		}
 		
-		this.x = x;
-		this.y = y;
-		this.z = z;
+		this.colX = colX;
+		this.blockY = blockY;
+		this.colZ = colZ;
 		
 		this.widthEastWest = widthEastWest;
 		this.widthNorthSouthOrHeight = widthNorthSouthOrHeight;
@@ -135,9 +151,9 @@ public final class BufferQuad
 		{
 			switch (dir.axis)
 			{
-				case X: return (long) x << 48 | (long) y << 32 | (long) z << 16;
-				case Y: return (long) y << 48 | (long) z << 32 | (long) x << 16;
-				case Z: return (long) z << 48 | (long) y << 32 | (long) x << 16;
+				case X: return (long) colX << 48 | (long) blockY << 32 | (long) colZ << 16;
+				case Y: return (long) blockY << 48 | (long) colZ << 32 | (long) colX << 16;
+				case Z: return (long) colZ << 48 | (long) blockY << 32 | (long) colX << 16;
 				default: throw new IllegalArgumentException("Invalid Axis enum: [" + dir.axis + "].");
 			}
 		}
@@ -145,9 +161,9 @@ public final class BufferQuad
 		{
 			switch (dir.axis)
 			{
-				case X: return (long) x << 48 | (long) z << 32 | (long) y << 16;
-				case Y: return (long) y << 48 | (long) x << 32 | (long) z << 16;
-				case Z: return (long) z << 48 | (long) x << 32 | (long) y << 16;
+				case X: return (long) colX << 48 | (long) colZ << 32 | (long) blockY << 16;
+				case Y: return (long) blockY << 48 | (long) colX << 32 | (long) colZ << 16;
+				case Z: return (long) colZ << 48 | (long) colX << 32 | (long) blockY << 16;
 				default: throw new IllegalArgumentException("Invalid Axis enum: [" + dir.axis + "].");
 			}
 		}
@@ -160,9 +176,11 @@ public final class BufferQuad
 	/**
 	 * Attempts to merge the given quad into this one.
 	 *
+	 * @param detailLevel the detail level of the LOD columns these quads were built from,
+	 *                    used to convert the merge width limit from blocks to column units
 	 * @return true if the quads were merged, false otherwise.
 	 */
-	public boolean tryMerge(BufferQuad quad, BufferMergeDirectionEnum mergeDirection)
+	public boolean tryMerge(BufferQuad quad, BufferMergeDirectionEnum mergeDirection, byte detailLevel)
 	{
 		if (quad.hasError || this.hasError)
 		{
@@ -185,8 +203,8 @@ public final class BufferQuad
 		}
 		
 		// make sure these quads share the same perpendicular axis
-		if ((mergeDirection == BufferMergeDirectionEnum.EastWest && this.y != quad.y)
-			|| (mergeDirection == BufferMergeDirectionEnum.NorthSouthOrUpDown && this.x != quad.x))
+		if ((mergeDirection == BufferMergeDirectionEnum.EastWest && this.blockY != quad.blockY)
+			|| (mergeDirection == BufferMergeDirectionEnum.NorthSouthOrUpDown && this.colX != quad.colX))
 		{
 			return false;
 		}
@@ -202,57 +220,57 @@ public final class BufferQuad
 			case X:
 				if (mergeDirection == BufferMergeDirectionEnum.EastWest)
 				{
-					thisPerpendicularCompareStartPos = this.z;
-					thisParallelCompareStartPos = this.x;
+					thisPerpendicularCompareStartPos = this.colZ;
+					thisParallelCompareStartPos = this.colX;
 					
-					otherPerpendicularCompareStartPos = quad.z;
-					otherParallelCompareStartPos = quad.x;
+					otherPerpendicularCompareStartPos = quad.colZ;
+					otherParallelCompareStartPos = quad.colX;
 				}
 				else //if (mergeDirection == MergeDirection.NorthSouthOrUpDown)
 				{
-					thisPerpendicularCompareStartPos = this.y;
-					thisParallelCompareStartPos = this.z;
+					thisPerpendicularCompareStartPos = this.blockY;
+					thisParallelCompareStartPos = this.colZ;
 					
-					otherPerpendicularCompareStartPos = quad.y;
-					otherParallelCompareStartPos = quad.z;
+					otherPerpendicularCompareStartPos = quad.blockY;
+					otherParallelCompareStartPos = quad.colZ;
 				}
 				break;
 			
 			case Y:
 				if (mergeDirection == BufferMergeDirectionEnum.EastWest)
 				{
-					thisPerpendicularCompareStartPos = this.x;
-					thisParallelCompareStartPos = this.z;
+					thisPerpendicularCompareStartPos = this.colX;
+					thisParallelCompareStartPos = this.colZ;
 					
-					otherPerpendicularCompareStartPos = quad.x;
-					otherParallelCompareStartPos = quad.z;
+					otherPerpendicularCompareStartPos = quad.colX;
+					otherParallelCompareStartPos = quad.colZ;
 				}
 				else //if (mergeDirection == MergeDirection.NorthSouthOrUpDown)
 				{
-					thisPerpendicularCompareStartPos = this.z;
-					thisParallelCompareStartPos = this.y;
+					thisPerpendicularCompareStartPos = this.colZ;
+					thisParallelCompareStartPos = this.blockY;
 					
-					otherPerpendicularCompareStartPos = quad.z;
-					otherParallelCompareStartPos = quad.y;
+					otherPerpendicularCompareStartPos = quad.colZ;
+					otherParallelCompareStartPos = quad.blockY;
 				}
 				break;
 			
 			case Z:
 				if (mergeDirection == BufferMergeDirectionEnum.EastWest)
 				{
-					thisPerpendicularCompareStartPos = this.x;
-					thisParallelCompareStartPos = this.z;
+					thisPerpendicularCompareStartPos = this.colX;
+					thisParallelCompareStartPos = this.colZ;
 					
-					otherPerpendicularCompareStartPos = quad.x;
-					otherParallelCompareStartPos = quad.z;
+					otherPerpendicularCompareStartPos = quad.colX;
+					otherParallelCompareStartPos = quad.colZ;
 				}
 				else //if (mergeDirection == MergeDirection.NorthSouthOrUpDown)
 				{
-					thisPerpendicularCompareStartPos = this.y;
-					thisParallelCompareStartPos = this.z;
+					thisPerpendicularCompareStartPos = this.blockY;
+					thisParallelCompareStartPos = this.colZ;
 					
-					otherPerpendicularCompareStartPos = quad.y;
-					otherParallelCompareStartPos = quad.z;
+					otherPerpendicularCompareStartPos = quad.blockY;
+					otherParallelCompareStartPos = quad.colZ;
 				}
 				break;
 			
@@ -284,12 +302,11 @@ public final class BufferQuad
 		
 		
 		
-		// quad width should only be limited when earth curvature is enabled
-		int maxQuadWidth = NORMAL_MAX_QUAD_WIDTH;
-		if (Config.Client.Advanced.Graphics.Experimental.earthCurveRatio.get() != 0)
-		{
-			maxQuadWidth = MAX_QUAD_WIDTH_FOR_EARTH_CURVATURE;
-		}
+		// side faces merging North/South are merging vertically
+		boolean mergingVertically = 
+			(this.direction.axis != EDhDirection.Axis.Y)
+			&& (mergeDirection == BufferMergeDirectionEnum.NorthSouthOrUpDown);
+		int maxQuadWidth = getMaxMergeWidth(mergingVertically ? LodUtil.BLOCK_DETAIL_LEVEL : detailLevel);
 		
 		// FIXME: TEMP: Hard limit for width
 		if (thisPerpendicularCompareWidth >= maxQuadWidth)
@@ -360,6 +377,30 @@ public final class BufferQuad
 		
 		// merge successful
 		return true;
+	}
+	
+	/**
+	 * @param detailLevel the detail level of the units being merged,
+	 *                    {@link LodUtil#BLOCK_DETAIL_LEVEL} for vertical (block) units.
+	 * @return the max quad width in that detail level's units
+	 */
+	public static int getMaxMergeWidth(byte detailLevel)
+	{
+		// quad width should only be limited when earth curvature is enabled
+		int maxBlockWidth = NORMAL_MAX_QUAD_BLOCK_WIDTH;
+		if (Config.Client.Advanced.Graphics.Experimental.earthCurveRatio.get() != 0)
+		{
+			maxBlockWidth = MAX_QUAD_BLOCK_WIDTH_FOR_EARTH_CURVATURE;
+		}
+		
+		// Both block widths are powers of 2, so this keeps the same merge limits and boundaries
+		// as when the quads were in blocks.
+		// Columns wider than the limit can't merge at all (a width of 1 is already at the limit).
+		if (detailLevel >= Integer.SIZE - 1)
+		{
+			return 1;
+		}
+		return Math.max(1, maxBlockWidth >> detailLevel);
 	}
 	
 	

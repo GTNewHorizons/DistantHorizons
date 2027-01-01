@@ -140,7 +140,7 @@ public class GlShader
 				// GL doesn't use includes, manually insert the code ourselves
 				if (line.equals(TERRAIN_DECODE_INCLUDE_LINE))
 				{
-					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META));
+					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META));
 				}
 				else
 				{

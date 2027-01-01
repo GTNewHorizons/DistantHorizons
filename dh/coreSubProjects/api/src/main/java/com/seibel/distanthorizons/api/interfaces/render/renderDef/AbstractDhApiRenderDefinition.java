@@ -6,6 +6,7 @@ import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.interfaces.override.IDhApiOverrideable;
+import com.seibel.distanthorizons.api.interfaces.render.IDhApiBlazeTextureWrapper;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiRenderProxy;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiGenericObjectVertexBufferContainer;
@@ -20,7 +21,7 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
  * attempting to bind directly via the {@link OverrideInjector#bind(Class, IDhApiOverrideable)} will cause
  * crashing due to render data being in the wrong format/class for the new renderer.
  * 
- * @version 2026-12-09
+ * @version 2026-12-23
  * @since API 7.3.0
  * @see IDhApiRenderProxy#setRenderDefinitionOverrideAsync(AbstractDhApiRenderDefinition, String) 
  * @see IDhApiRenderProxy#clearRenderDefinitionOverrideAsync() 
@@ -91,6 +92,16 @@ public abstract class AbstractDhApiRenderDefinition implements IDhApiOverrideabl
 	 * @since API 7.4.0
 	 */
 	public IDhApiModelTable getModelTableWrapper() { return null; }
+	/**
+	 * The depth texture LODs are drawn to, null by default. <br>
+	 * DH reads it to find what the player is looking at while zoomed. <br>
+	 * The texture must be created with <code>GpuTexture.USAGE_COPY_SRC</code>. <br>
+	 * {@link IDhApiBlazeTextureWrapper#getWrappedMcObject()} must return an array with the texture first,
+	 * the same as {@link IDhApiRenderProxy#getDhDepthTextureBlazeWrapper()}.
+	 *
+	 * @since API 7.4.0
+	 */
+	public IDhApiBlazeTextureWrapper getDepthTextureWrapper() { return null; }
 
 	//endregion
 	

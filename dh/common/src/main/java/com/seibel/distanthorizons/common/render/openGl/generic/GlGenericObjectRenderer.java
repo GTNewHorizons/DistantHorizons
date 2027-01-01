@@ -405,7 +405,7 @@ public class GlGenericObjectRenderer implements IDhApiGenericRenderer
 			LWJGL.glBindBuffer(GL15.GL_ARRAY_BUFFER, container.material);
 			LWJGL.glEnableVertexAttribArray(5);
 			this.vertexAttribDivisor(5, 1);
-			LWJGL.glVertexAttribIPointer(5, 1, GL11.GL_BYTE, Byte.BYTES, 0);
+			LWJGL.glVertexAttribIPointer(5, 1, GL11.GL_INT, Integer.BYTES, 0);
 			
 			
 			// Draw instanced

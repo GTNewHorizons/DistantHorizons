@@ -54,3 +54,20 @@ accessible field net/minecraft/util/ThreadingDetector lock Ljava/util/concurrent
 mutable field net/minecraft/util/ThreadingDetector lock Ljava/util/concurrent/Semaphore;
 
 
+
+# rough world gen surface rules (DhRoughSurfaceBlockFinder)
+accessible class net/minecraft/world/level/levelgen/SurfaceRules$Condition
+accessible class net/minecraft/world/level/levelgen/SurfaceRules$SurfaceRule
+accessible class net/minecraft/world/level/levelgen/SurfaceRules$Context
+# MC 26.1
+accessible method net/minecraft/world/level/levelgen/SurfaceRules$Context <init> (Lnet/minecraft/world/level/levelgen/SurfaceSystem;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/NoiseChunk;Ljava/util/function/Function;Lnet/minecraft/core/Registry;Lnet/minecraft/world/level/levelgen/WorldGenerationContext;)V
+accessible method net/minecraft/world/level/levelgen/SurfaceRules$Context updateY (IIIIII)V
+# MC 26.2
+accessible method net/minecraft/world/level/levelgen/SurfaceRules$Context <init> (Lnet/minecraft/world/level/levelgen/SurfaceSystem;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/NoiseChunk;Ljava/util/function/Function;Lnet/minecraft/world/level/levelgen/WorldGenerationContext;Ljava/util/Set;)V
+accessible method net/minecraft/world/level/levelgen/SurfaceRules$Context updateY (IIII)V
+# all
+accessible method net/minecraft/world/level/levelgen/SurfaceRules$Context updateXZ (II)V
+accessible field net/minecraft/world/level/levelgen/SurfaceRules$Context steep Lnet/minecraft/world/level/levelgen/SurfaceRules$Condition;
+mutable field net/minecraft/world/level/levelgen/SurfaceRules$Context steep Lnet/minecraft/world/level/levelgen/SurfaceRules$Condition;
+accessible field net/minecraft/world/level/levelgen/SurfaceRules$Context abovePreliminarySurface Lnet/minecraft/world/level/levelgen/SurfaceRules$Condition;
+mutable field net/minecraft/world/level/levelgen/SurfaceRules$Context abovePreliminarySurface Lnet/minecraft/world/level/levelgen/SurfaceRules$Condition;
