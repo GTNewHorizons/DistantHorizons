@@ -3,9 +3,9 @@
 # GTNH Distant Horizons wrapper
 
 Staging repo for quick fixes to [Distant Horizons][dh] and [DH core][core] until they land
-upstream. It carries no code of its own: DH sits in `dh/` as a git subtree, DH core sits in
-`dh/coreSubProjects/` as a second subtree — exactly where DH's own build expects its submodule —
-and a thin Gradle wrapper drives that build so GTNH Actions can build it like any other repo.
+upstream. DH sits in `dh/` as a git subtree, DH core sits in `dh/coreSubProjects/` as a second
+subtree, exactly where DH's own build expects its submodule. Our fixes are made directly in there.
+A thin Gradle wrapper drives that build so GTNH Actions can build it like any other repo.
 
 # What is Distant Horizons?
 
@@ -66,9 +66,10 @@ Then unzip `lwjgl3ify-3.0.15-multimc.zip`, copy the contents into your Prism Lau
 gtnh-dh/
 ├── settings.gradle      # includeBuild('dh'), pins -PmcVer=1.7.10
 ├── build.gradle         # runs the DH build, copies jars to build/libs
+├── sync-upstream.sh     # merges upstream DH + core into a sync branch
 ├── .github/workflows/   # GTNH Actions
-└── dh/                  # subtree ← upstream DH
-    └── coreSubProjects/ # subtree ← upstream DH core
+└── dh/                  # subtree of upstream DH
+    └── coreSubProjects/ # subtree of upstream DH core
 ```
 
 ## Build
@@ -77,39 +78,54 @@ gtnh-dh/
 ./gradlew build          # jars land in build/libs
 ```
 
+## Branches
+
+- `upstream` is upstream DH plus the wrapper. Our fixes to `dh/` never go here.
+- `main` is `upstream` plus our fixes. Never merge it back into `upstream`.
+
+| PR | Merge with |
+|---|---|
+| `sync/...` into `upstream` | **Create a merge commit** |
+| `upstream` into `main` | **Create a merge commit** |
+| Fix into `main` | **Squash and merge** |
+
+Never squash or rebase the first two, this breaks the subtree merge!
+
+Branches don't need rebasing. If the target branch moved on, merge it into yours.
+
 ## Working on a fix
 
-One commit touches exactly one area — the wrapper, `dh/` (excluding core), or
+Branch from `main`. One PR touches exactly one area: the wrapper, `dh/` (excluding core), or
 `dh/coreSubProjects/`. Don't mix them - it makes generating patches for upstreaming easier.
+
+Changes to `sync-upstream.sh` go into `upstream` instead, and reach `main` with the next sync.
 
 ## Sync from upstream
 
-Always sync DH first:
-
 ```bash
-git subtree pull --squash --prefix=dh dh <branch>
+./sync-upstream.sh <dh branch or commit>   # default is main
 ```
 
-A DH update may also require a core update. A core update is never standalone: DH pins the
-compatible core commit, so first update DH and use the core SHA from that update.
+This creates a `sync/dh-<commit>` branch from `origin/upstream` and merges DH, then the core commit
+which that DH version pins. Core is never updated on its own.
 
-If the DH update bumped its core submodule, the DH pull conflicts at `dh/coreSubProjects`
-(their gitlink vs. our tree). Resolve it, then pull the pinned core commit:
+1. Push the branch and open a PR into `upstream`.
+2. Once that is merged, open a PR from `upstream` into `main`.
+
+The second PR conflicts if upstream changed the same lines as one of our fixes. In that case,
+resolve it on a separate branch and open the PR from there instead:
 
 ```bash
-git ls-files -u -- 'dh/coreSubProjects*' | awk '$3 == 3 { print $2 }' # note the new core SHA
-git update-index --force-remove dh/coreSubProjects~*                  # drop their gitlink
-rmdir dh/coreSubProjects~*                                            # remove the empty conflict directory
-git commit
-git subtree pull --squash --prefix=dh/coreSubProjects dh-core <core sha>
+git fetch origin
+git switch --no-track -c sync/main origin/main
+git merge origin/upstream
 ```
 
-Never merge with githubs squash feature when you updated from upstream, this breaks the subtree merge!
+If upstream adopted the fix, take their version.
 
 ## Licensing
 
-The wrapper adds no code. `dh/` and `dh/coreSubProjects/` keep their upstream licenses (LGPL);
-see the `LICENSE*` files inside those directories.
+`dh/` and `dh/coreSubProjects/`, including our fixes, keep their upstream licenses (LGPL); see the `LICENSE*` files inside those directories.
 
 [dh]: https://gitlab.com/distant-horizons-team/distant-horizons
-[core]: https://gitlab.com/jeseibel/distant-horizons-core
+[core]: https://gitlab.com/distant-horizons-team/distant-horizons-core
