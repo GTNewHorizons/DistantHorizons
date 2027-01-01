@@ -822,7 +822,8 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		this.waitingTaskByPos.values().forEach((worldGenTask) -> worldGenTask.future.cancel(true));
 		
 		
-		this.generator.close();
+		// the generator isn't closed here, it's used again if world gen is restarted,
+		// the level closes it
 		DEBUG_RENDERER.unregister(this, Config.Client.Advanced.Debugging.DebugWireframe.showWorldGenQueue);
 		
 		

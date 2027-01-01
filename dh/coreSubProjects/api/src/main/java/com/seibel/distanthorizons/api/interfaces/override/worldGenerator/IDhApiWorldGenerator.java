@@ -242,6 +242,10 @@ public interface IDhApiWorldGenerator extends Closeable, IDhApiOverrideable
 	// overrides //
 	//===========//
 	
+	/**
+	 * Called once the level this generator is used for closes. <br>
+	 * Not called if world generation is only stopped, the same generator is used again once it's restarted.
+	 */
 	// This is overridden to remove the "throws IOException" 
 	// that is present in the default Closeable.close() method 
 	@Override
