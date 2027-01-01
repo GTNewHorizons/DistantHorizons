@@ -456,6 +456,9 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 	{ return this.dataUpdater.updateDataSourceAsync(inputData); }
 	
 	//endregion data update
+	/** @see FullDataUpdaterV2#clearForRegeneration */
+	public void markForRegeneration(long pos) { this.dataUpdater.markForRegeneration(pos); }
+	
 	
 	
 	

@@ -22,6 +22,8 @@ import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.common.wrappers.block.BiomeWrapper;
 import com.seibel.distanthorizons.common.wrappers.block.BlockStateWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.MutableBlockPosWrapper;
+import com.seibel.distanthorizons.common.wrappers.modAccessor.IHodgePodgeCommonAccessor;
+import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos;
 import com.seibel.distanthorizons.core.pos.DhChunkPos;
@@ -734,6 +736,23 @@ public class ChunkWrapper implements IChunkWrapper
 	{
 		return chunk != null
 			&& chunk.isTerrainPopulated;
+	}
+	
+	/**
+	 * {@link #canSaveChunk} for server chunks, which with HodgePodge also have to be finished:
+	 * the populations of the west, north and north-west neighbors still write into a populated chunk. <br>
+	 * Dropping unfinished chunks is fine, they're saved again once those populations changed them,
+	 * or their LOD is built by world generation.
+	 */
+	public static boolean canSaveServerChunk(Chunk chunk)
+	{
+		if (!canSaveChunk(chunk))
+		{
+			return false;
+		}
+		
+		IHodgePodgeCommonAccessor hodgePodge = ModAccessorInjector.INSTANCE.get(IHodgePodgeCommonAccessor.class);
+		return hodgePodge == null || hodgePodge.isChunkFinished(chunk);
 	}
 	#endif
 	

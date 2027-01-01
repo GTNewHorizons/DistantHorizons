@@ -19,11 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import com.seibel.distanthorizons.common.commands.CommandInitializer;
 import com.seibel.distanthorizons.common.wrappers.block.IBiomeHandler;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IGregTechCommonAccessor;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IGtnhLibCommonAccessor;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IHodgePodgeCommonAccessor;
 import com.seibel.distanthorizons.common.wrappers.modAccessor.IRpleCommonAccessor;
+import com.seibel.distanthorizons.common.wrappers.worldGeneration.FinishedChunkWriteHandler;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.*;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modLoader.IForgeMain;
 import com.seibel.distanthorizons.forge17.modAccessor.*;
@@ -42,6 +44,7 @@ import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerAboutToStartEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 import cpw.mods.fml.common.network.NetworkCheckHandler;
@@ -170,6 +173,16 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 	//region
 	
 	@Mod.EventHandler
+	public void onServerStarting(FMLServerStartingEvent event)
+	{
+		// dedicated servers already register the command during the server initialization
+		if (!event.getServer().isDedicatedServer())
+		{
+			event.registerServerCommand(CommandInitializer.initCommands());
+		}
+	}
+	
+	@Mod.EventHandler
 	public void onServerAboutToStart(FMLServerAboutToStartEvent event)
 	{
 		if (DISABLE_SERVER_FOR_TESTING)
@@ -259,6 +272,7 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
 			HodgePodgeAccessor hodgePodgeAccessor = new HodgePodgeAccessor();
 			this.addModCompatAccessor(IHodgePodgeAccessor.class, () -> hodgePodgeAccessor);
 			this.addModCompatAccessor(IHodgePodgeCommonAccessor.class, () -> hodgePodgeAccessor);
+			hodgePodgeAccessor.addFinishedChunkWriteListener(FinishedChunkWriteHandler::onFinishedChunkWrite);
 		}
 
 		// RPLE

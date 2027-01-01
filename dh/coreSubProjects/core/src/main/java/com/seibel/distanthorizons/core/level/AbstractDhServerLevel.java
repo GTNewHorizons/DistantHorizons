@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
@@ -232,6 +233,27 @@ public abstract class AbstractDhServerLevel extends AbstractDhLevel implements I
 		{
 			this.chunkHashRepo.saveAll(chunkHashByPos);
 		}
+	}
+	
+	@Override
+	public void regenerateLod(DhChunkPos chunkPos)
+	{
+		long sectionPos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL,
+			Math.floorDiv(chunkPos.getX(), FullDataSourceV2.NUMB_OF_CHUNKS_WIDE),
+			Math.floorDiv(chunkPos.getZ(), FullDataSourceV2.NUMB_OF_CHUNKS_WIDE));
+		
+		// unsaved chunk updates for this section can be outdated too, the whole section is generated again
+		this.delayedFullDataSourceSaveCache.discard(sectionPos);
+		HashSet<DhChunkPos> discardedChunkPosSet = this.updatedChunkPosSetBySectionPos.remove(sectionPos);
+		if (discardedChunkPosSet != null)
+		{
+			for (DhChunkPos discardedChunkPos : discardedChunkPosSet)
+			{
+				this.updatedChunkHashesByChunkPos.remove(discardedChunkPos);
+			}
+		}
+		
+		this.serverside.fullDataFileHandler.markForRegeneration(sectionPos);
 	}
 	
 	

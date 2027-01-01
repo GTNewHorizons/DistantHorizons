@@ -69,10 +69,29 @@ public class ServerLevelModule implements AutoCloseable
 	{
 		// shutdown the world-gen
 		this.lodRequestModule.close();
+		this.closeWorldGenerator();
 		this.fullDataFileHandler.close();
 		
 		// world generators aren't needed for this level anymore
 		WorldGeneratorInjector.INSTANCE.unbind(this.parentServerLevel.getLevelWrapper());
+	}
+	/** Only done once the level closes, the same generator is used each time world gen is started. */
+	private void closeWorldGenerator()
+	{
+		IDhApiWorldGenerator worldGenerator = WorldGeneratorInjector.INSTANCE.get(this.parentServerLevel.getLevelWrapper());
+		if (worldGenerator == null)
+		{
+			return;
+		}
+		
+		try
+		{
+			worldGenerator.close();
+		}
+		catch (Exception e)
+		{
+			LOGGER.error("Unexpected error closing world generator [" + worldGenerator.getClass().getName() + "], error: [" + e.getMessage() + "].", e);
+		}
 	}
 	
 	

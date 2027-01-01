@@ -1,6 +1,7 @@
 package com.seibel.distanthorizons.core.file.fullDatafile.V2;
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDataCompressionMode;
+import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiWorldGenerationStep;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiDebugWireframeRenderer;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
@@ -183,6 +184,65 @@ public class FullDataUpdaterV2 implements IDebugRenderable, AutoCloseable
 		{
 			updateLock.unlock();
 			this.lockedPosSet.remove(updatePos);
+		}
+	}
+	
+	/**
+	 * Marks the columns at this leaf position as not generated and flags the position for regeneration,
+	 * so world generation creates it again. The old data stays visible until then. <br>
+	 * After this method returns the change is written to file.
+	 */
+	public void markForRegeneration(long pos)
+	{
+		if (this.isShutdownRef.get())
+		{
+			return;
+		}
+		
+		// same lock as updates, so an update running at the same time can't overwrite this
+		ReentrantLock updateLock = this.updateLockProvider.getLock(pos);
+		try
+		{
+			updateLock.lock();
+			this.lockedPosSet.add(pos);
+			
+			// without data world generation creates it anyway
+			if (!this.provider.repo.existsWithKey(pos))
+			{
+				return;
+			}
+			
+			try (FullDataSourceV2 dataSource = this.provider.get(pos))
+			{
+				if (dataSource == null)
+				{
+					// the repo is shutting down
+					return;
+				}
+				
+				// below the required step these columns are generated again, like old LODs in FullDataSourceV2DTO.convertOldGenerationSteps
+				for (int i = 0; i < dataSource.columnGenerationSteps.size(); i++)
+				{
+					dataSource.columnGenerationSteps.set(i, EDhApiWorldGenerationStep.NOISE.value);
+				}
+				dataSource.regenerateLeaf = true;
+				try (FullDataSourceV2DTO dto = this.createDtoFromDataSource(dataSource))
+				{
+					if (dto != null)
+					{
+						this.provider.repo.save(dto);
+					}
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.error("Error marking pos ["+DhSectionPos.toString(pos)+"] for regeneration, error: "+e.getMessage(), e);
+		}
+		finally
+		{
+			updateLock.unlock();
+			this.lockedPosSet.remove(pos);
 		}
 	}
 	

@@ -279,9 +279,7 @@ public class DhWorldGenerator implements IDhApiWorldGenerator
 				pooledFullDataSource.recordLastSeen();
 				resultConsumer.accept(pooledFullDataSource);
 				
-				// the hashes let later saves of these chunks skip the LOD update when nothing changed.
-				// They are saved before the LODs read the chunks: a generation event that releases one of these chunks
-				// and doesn't find its hash yet knows its changes are still included in the LOD built below.
+				// the hashes let later saves and loads of these chunks skip the LOD update when nothing changed
 				boolean checkChunkHash = !Config.Common.LodBuilding.disableUnchangedChunkCheck.get();
 				if (checkChunkHash)
 				{
