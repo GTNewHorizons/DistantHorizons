@@ -22,6 +22,7 @@ package com.seibel.distanthorizons.core.sql.repo;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDataCompressionMode;
 import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
+import com.seibel.distanthorizons.core.file.fullDatafile.V2.FullDataUpdatePropagatorV2;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalTask;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -642,17 +643,30 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 	
 	/** 
 	 * Uses the same math as {@link DataSourceRetrievalTask#DataSourceRetrievalTask(long, byte)} 
-	 * to determine chunk counts.
+	 * to determine chunk counts. <br><br>
+	 * 
+	 * LODs that are still being applied to their children are also included, 
+	 * since their leaf nodes will be marked for regeneration once that finishes. 
+	 * Without them the retrieval count would go up unexpectedly as the {@link FullDataUpdatePropagatorV2} runs.
 	 */
 	private final String getRegenChunkCountLimitedSql =
-		"SELECT SUM(power(2, RegenList.SectionDetailLevel + 6)) as ChunkCount \n" +
+		"SELECT SUM(power(4, RegenList.SectionDetailLevel + 2)) as ChunkCount \n" +
 		"FROM \n" +
 		"( \n" +
 		"   select DetailLevel as SectionDetailLevel, \n" +
 		"       abs((PosX << (6 + DetailLevel)) - ?) + abs((PosZ << (6 + DetailLevel)) - ?) AS Distance \n" +
 		"   FROM "+this.getTableName()+" \n" +
-		"   WHERE Regenerate = 1 \n" +
-		"       AND Distance <= ? \n" +
+		"   WHERE Distance <= ? \n" +
+		"       AND \n" +
+		"       ( \n" +
+		"           Regenerate = 1 \n" +
+		"           OR \n" +
+		"           ( \n" +
+		"               ApplyToChildren = 1 \n" +
+						// LODs at or above this detail level are never applied to their children
+		"               AND DetailLevel < "+(FullDataUpdatePropagatorV2.HIGHEST_DOWNSAMPLE_DETAIL_LEVEL - DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL)+" \n" +
+		"           ) \n" +
+		"       ) \n" +
 		") as RegenList;";
 	public long getRegenChunkCount(int targetBlockPosX, int targetBlockPosZ, int maxBlockDistanceFromTarget)
 	{

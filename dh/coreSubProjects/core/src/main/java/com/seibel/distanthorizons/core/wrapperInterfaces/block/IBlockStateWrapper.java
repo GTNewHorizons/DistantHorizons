@@ -148,8 +148,7 @@ public interface IBlockStateWrapper extends IDhApiBlockStateWrapper
 	/**
 	 * Blocks whose look depends on their neighbors (IE fences on MC 1.12.2)
 	 * get their state again from the LOD data when they're rendered,
-	 * so neighbors in other chunks and later changes to them are included. <br>
-	 * Only used at the block detail level.
+	 * so neighbors in other chunks and later changes to them are included.
 	 *
 	 * @return the state to render, this state if nothing changes
 	 */

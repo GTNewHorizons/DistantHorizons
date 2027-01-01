@@ -134,6 +134,9 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 	{
 		BlazeTextureWrapper wrapper = new BlazeTextureWrapper(name, 
 			#if MC_VER <= MC_26_1_2 TextureFormat.RGBA8,  
+			// MC 26.2's OpenGL writeToTexture() always uploads as GL_UNSIGNED_BYTE,
+			// which corrupts any format that isn't 8 bits per channel (fixed in MC 26.3)
+			#elif MC_VER <= MC_26_2_0 GpuFormat.RGBA8_UNORM,
 			#else GpuFormat.RGBA16_UNORM,
 			#endif
 			FilterMode.NEAREST,

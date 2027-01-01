@@ -253,17 +253,16 @@ public class LodRequestModule implements Closeable
 		}
 		
 		
-		// estimated tasks
+		AbstractLodRequestState.ProgressEstimate progress = worldGenState.getProgressEstimate();
+		
 		String waitingCountStr = F3Screen.NUMBER_FORMAT.format(worldGenState.retrievalQueue.getWaitingTaskCount());
 		String inProgressCountStr = F3Screen.NUMBER_FORMAT.format(worldGenState.retrievalQueue.getInProgressTaskCount());
-		String totalCountEstimateStr = F3Screen.NUMBER_FORMAT.format(worldGenState.retrievalQueue.getRetrievalEstimatedRemainingChunkCount());
-		String message = "World Gen/Import Tasks: "+waitingCountStr+"/"+totalCountEstimateStr+" (in progress "+inProgressCountStr+")";
+		String message = "World Gen/Import Tasks: "+waitingCountStr+" (in progress "+inProgressCountStr+"), "+progress.remainingCountStr+" "+progress.retrievalTypeName+" left";
 		
-		// estimated chunks/sec
-		double chunksPerSec = worldGenState.getEstimatedChunksPerSecond();
-		if (chunksPerSec > -1)
+		// estimated chunks or LODs/sec
+		if (progress.countPerSec > -1)
 		{
-			message += ", " + F3Screen.NUMBER_FORMAT.format(chunksPerSec) + " chunks/sec";
+			message += ", " + F3Screen.NUMBER_FORMAT.format(progress.countPerSec) + " per sec";
 		}
 		
 		messageList.add(message);

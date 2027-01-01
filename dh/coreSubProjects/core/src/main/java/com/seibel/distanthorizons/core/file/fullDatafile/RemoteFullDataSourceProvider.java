@@ -95,7 +95,7 @@ public class RemoteFullDataSourceProvider extends GeneratedFullDataSourceProvide
 	public boolean canQueueRetrievalNow() { return this.canQueueRetrievalNow(true); }
 
 	@Override
-	public boolean isRetrievalAllowed(long pos)
+	public boolean isPosInRetrievalRange(long pos)
 	{
 		IFullDataSourceRetrievalQueue queue = this.worldGenQueueRef.get();
 		if (queue == null)

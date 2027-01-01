@@ -144,6 +144,11 @@ public class BlazeDhFogRenderer implements IDhApiFogRenderer
 			pipelineBuilder.withPolygonMode(RenderPipelineBuilderWrapper.EDhPolygonMode.FILL);
 			pipelineBuilder.withName("fog_render");
 			
+			#if MC_VER > MC_26_2_0
+			// MC 26.3+ compiles shaders with shaderc
+			pipelineBuilder.withShaderDefine("DH_COMPILED_WITH_SHADERC");
+			#endif
+			
 			pipelineBuilder.withVertexShader("fog/blaze/vert");
 			pipelineBuilder.withFragmentShader("fog/blaze/frag");
 			
@@ -190,64 +195,19 @@ public class BlazeDhFogRenderer implements IDhApiFogRenderer
 		{
 			// create data //
 			
-			int lodDrawDistance = Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get() * LodUtil.CHUNK_WIDTH;
-			
 			DhMat4f inverseMvmProjMatrix = new DhMat4f(renderParams.dhMvmProjMatrix);
 			inverseMvmProjMatrix.invert();
-			
-			EDhApiHeightFogMixMode heightFogMixingMode = fogRenderParams.getHeightFogMixingMode();
-			boolean heightFogEnabled = 
-				heightFogMixingMode != EDhApiHeightFogMixMode.SPHERICAL 
-				&& heightFogMixingMode != EDhApiHeightFogMixMode.CYLINDRICAL;
-			boolean useSphericalFog = heightFogMixingMode == EDhApiHeightFogMixMode.SPHERICAL;
-			
-			Color fogColor = fogRenderParams.getFogColor();
 			
 			
 			
 			// upload data //
 			
-			this.fragUniformBufferWrapper
-				// fog uniforms
-				.putVec4f(
-					fogColor.getRed() / 255.0f, 
-					fogColor.getGreen() / 255.0f, 
-					fogColor.getBlue() / 255.0f, 
-					fogColor.getAlpha() / 255.0f) // uFogColor
-				.putFloat(1.f / lodDrawDistance) //uFogScale
-				.putFloat(1.f / renderParams.clientLevelWrapper.getMaxHeight()) //uFogVerticalScale
-				.putInt(0) //uFogDebugMode  // 0 = normal // 1 = render everything with fog color // 7 = use debug rendering
-				.putInt(fogRenderParams.getFarFogFalloff().value) //uFogFalloffType
-				
-				// fog config
-				.putFloat(fogRenderParams.getFarFogStartPercent()) // uFarFogStart
-				.putFloat(fogRenderParams.getFarFogEndPercent() - fogRenderParams.getFarFogStartPercent()) // uFarFogLength
-				.putFloat(fogRenderParams.getFarFogMinThickness()) // uFarFogMin
-				.putFloat(fogRenderParams.getFarFogMaxThickness() - fogRenderParams.getFarFogMinThickness()) // uFarFogRange 
-				.putFloat(fogRenderParams.getFarFogDensity()) // uFarFogDensity
-				
-				// height fog config
-				.putFloat(fogRenderParams.getHeightFogStartPercent()) // uHeightFogStart
-				.putFloat(fogRenderParams.getHeightFogEndPercent() - fogRenderParams.getHeightFogStartPercent()) // uHeightFogLength
-				.putFloat(fogRenderParams.getHeightFogMinThickness()) // uHeightFogMin
-				.putFloat(fogRenderParams.getHeightFogMaxThickness() - fogRenderParams.getHeightFogMinThickness()) // uHeightFogRange
-				.putFloat(fogRenderParams.getHeightFogDensity()) // uHeightFogDensity
-				
-				// ??
-				.putInt(heightFogEnabled ? 1 : 0) // uHeightFogEnabled
-				.putInt(fogRenderParams.getHeightFogFalloff().value) // uHeightFogFalloffType
-				.putInt(fogRenderParams.getHeightFogDirection().basedOnCamera ? 1 : 0) // uHeightBasedOnCamera
-				.putFloat(fogRenderParams.getHeightFogBaseHeight()) // uHeightFogBaseHeight
-				.putInt(fogRenderParams.getHeightFogDirection().fogAppliesUp ? 1 : 0) // uHeightFogAppliesUp
-				.putInt(fogRenderParams.getHeightFogDirection().fogAppliesDown ? 1 : 0) // uHeightFogAppliesDown
-				.putInt(useSphericalFog ? 1 : 0) // uUseSphericalFog
-				.putInt(heightFogMixingMode.value) // uHeightFogMixingMode
-				.putFloat((float)renderParams.exactCameraPosition.y) // uCameraBlockYPos
-				
+			putFogUniforms(this.fragUniformBufferWrapper, renderParams, fogRenderParams)
 				.putMat4f(inverseMvmProjMatrix) // uInvMvmProj
 				
 				.putInt((renderParams.renderDefinition.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z) ? 1 : 0) // uIsReverseZDepth
 				.putInt((renderParams.renderDefinition.getDepthRange() == EDhApiDepthRange.ZERO_TO_POS_ONE) ? 1 : 0) // uDepthIsZeroToPositiveOne
+				.putInt(0) //uFogDebugMode  // 0 = normal // 1 = render everything with fog color // 7 = use debug rendering
 				
 				.finishAndUpload()
 			;
@@ -257,6 +217,57 @@ public class BlazeDhFogRenderer implements IDhApiFogRenderer
 		this.renderFogToTexture();
 		this.applyRenderer.render(renderParams, this.fogColorTextureWrapper.getTexture(), BlazeDhMetaRenderer.INSTANCE.dhDepthTextureWrapper.getTexture(), BlazeDhMetaRenderer.INSTANCE.dhColorTextureWrapper.getTexture());
 		
+	}
+	
+	/** also used by the terrain renderer for transparent LODs */
+	public static BlazeUniformBufferWrapper putFogUniforms(BlazeUniformBufferWrapper uniformBufferWrapper, RenderParam renderParams, DhApiFogRenderParam fogRenderParams)
+	{
+		int lodDrawDistance = Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get() * LodUtil.CHUNK_WIDTH;
+		
+		EDhApiHeightFogMixMode heightFogMixingMode = fogRenderParams.getHeightFogMixingMode();
+		boolean heightFogEnabled = 
+			heightFogMixingMode != EDhApiHeightFogMixMode.SPHERICAL 
+			&& heightFogMixingMode != EDhApiHeightFogMixMode.CYLINDRICAL;
+		boolean useSphericalFog = heightFogMixingMode == EDhApiHeightFogMixMode.SPHERICAL;
+		
+		Color fogColor = fogRenderParams.getFogColor();
+		
+		return uniformBufferWrapper
+			// fog uniforms
+			.putVec4f(
+				fogColor.getRed() / 255.0f, 
+				fogColor.getGreen() / 255.0f, 
+				fogColor.getBlue() / 255.0f, 
+				fogColor.getAlpha() / 255.0f) // uFogColor
+			.putFloat(1.f / lodDrawDistance) //uFogScale
+			.putFloat(1.f / renderParams.clientLevelWrapper.getMaxHeight()) //uFogVerticalScale
+			.putInt(fogRenderParams.getFarFogFalloff().value) //uFogFalloffType
+			
+			// fog config
+			.putFloat(fogRenderParams.getFarFogStartPercent()) // uFarFogStart
+			.putFloat(fogRenderParams.getFarFogEndPercent() - fogRenderParams.getFarFogStartPercent()) // uFarFogLength
+			.putFloat(fogRenderParams.getFarFogMinThickness()) // uFarFogMin
+			.putFloat(fogRenderParams.getFarFogMaxThickness() - fogRenderParams.getFarFogMinThickness()) // uFarFogRange 
+			.putFloat(fogRenderParams.getFarFogDensity()) // uFarFogDensity
+			
+			// height fog config
+			.putFloat(fogRenderParams.getHeightFogStartPercent()) // uHeightFogStart
+			.putFloat(fogRenderParams.getHeightFogEndPercent() - fogRenderParams.getHeightFogStartPercent()) // uHeightFogLength
+			.putFloat(fogRenderParams.getHeightFogMinThickness()) // uHeightFogMin
+			.putFloat(fogRenderParams.getHeightFogMaxThickness() - fogRenderParams.getHeightFogMinThickness()) // uHeightFogRange
+			.putFloat(fogRenderParams.getHeightFogDensity()) // uHeightFogDensity
+			
+			// ??
+			.putInt(heightFogEnabled ? 1 : 0) // uHeightFogEnabled
+			.putInt(fogRenderParams.getHeightFogFalloff().value) // uHeightFogFalloffType
+			.putInt(fogRenderParams.getHeightFogDirection().basedOnCamera ? 1 : 0) // uHeightBasedOnCamera
+			.putFloat(fogRenderParams.getHeightFogBaseHeight()) // uHeightFogBaseHeight
+			.putInt(fogRenderParams.getHeightFogDirection().fogAppliesUp ? 1 : 0) // uHeightFogAppliesUp
+			.putInt(fogRenderParams.getHeightFogDirection().fogAppliesDown ? 1 : 0) // uHeightFogAppliesDown
+			.putInt(useSphericalFog ? 1 : 0) // uUseSphericalFog
+			.putInt(heightFogMixingMode.value) // uHeightFogMixingMode
+			.putFloat((float)renderParams.exactCameraPosition.y) // uCameraBlockYPos
+		;
 	}
 	
 	

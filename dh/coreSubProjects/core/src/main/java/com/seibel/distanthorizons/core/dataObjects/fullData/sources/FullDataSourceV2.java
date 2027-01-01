@@ -606,6 +606,12 @@ public class FullDataSourceV2
 				
 				// world gen //
 				byte inputGenStep = determineMinWorldGenStepForTwoByTwoColumn(inputDataSource.columnGenerationSteps, x, z);
+				// placeholders shouldn't replace generated data
+				if (inputGenStep == EDhApiWorldGenerationStep.DOWN_SAMPLED.value
+					&& this.columnGenerationSteps.getByte(recipientIndex) > EDhApiWorldGenerationStep.EMPTY.value)
+				{
+					continue;
+				}
 				this.columnGenerationSteps.set(recipientIndex, inputGenStep);
 				
 				

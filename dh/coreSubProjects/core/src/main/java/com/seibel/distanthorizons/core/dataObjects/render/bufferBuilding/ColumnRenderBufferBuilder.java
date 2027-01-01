@@ -153,6 +153,7 @@ public class ColumnRenderBufferBuilder
 			
 			
 			byte thisDetailLevel = renderSource.getDataDetailLevel();
+			int columnBlockWidth = quadBuilder.getColumnBlockWidth();
 			int sectionMinBlockX = DhSectionPos.getMinCornerBlockX(renderSource.pos);
 			int sectionMinBlockZ = DhSectionPos.getMinCornerBlockZ(renderSource.pos);
 			
@@ -320,7 +321,7 @@ public class ColumnRenderBufferBuilder
 					boolean modelsInThisColumn = drawModels && renderSource.columnDrawsModels(relX, relZ);
 					if (modelBlockLookup != null)
 					{
-						modelBlockLookup.setColumn(relX, relZ, sectionMinBlockX + relX, sectionMinBlockZ + relZ);
+						modelBlockLookup.setColumn(relX, relZ, sectionMinBlockX + (relX * columnBlockWidth), sectionMinBlockZ + (relZ * columnBlockWidth));
 					}
 					
 					for (int i = 0; i < columnRenderData.size; i++)
@@ -475,7 +476,9 @@ public class ColumnRenderBufferBuilder
 			}
 			case SHOW_DETAIL:
 			{
-				color = LodUtil.DEBUG_DETAIL_LEVEL_COLORS[detailLevel];
+				// at ultra-far render distances we won't have enough debug colors, just cap to the last one if that happens
+				int index = Math.min(LodUtil.DEBUG_DETAIL_LEVEL_COLORS.length-1, detailLevel);
+				color = LodUtil.DEBUG_DETAIL_LEVEL_COLORS[index];
 				fullBright = true;
 				break;
 			}
@@ -555,12 +558,13 @@ public class ColumnRenderBufferBuilder
 		{
 			// only the water around the model is see-through
 			boolean waterlogged = modelSet.blockState.isWaterlogged();
+			int columnBlockWidth = quadBuilder.getColumnBlockWidth();
 			int modelColor = waterlogged ? ColorUtil.setAlpha(color, 255) : color;
 			ColumnModel.addModelQuadsToBuilder(
 				quadBuilder, clientLevelWrapper,
 				modelSet, useTextures, debugging == EDhApiDebugRendering.OFF,
 				blockMinX, blockMinY, blockMinZ, blockMaxY,
-				sectionMinBlockX + blockMinX, sectionMinBlockZ + blockMinZ,
+				sectionMinBlockX + (blockMinX * columnBlockWidth), sectionMinBlockZ + (blockMinZ * columnBlockWidth),
 				modelColor, blockMaterialId, blockId,
 				RenderDataPointUtil.getLightSky(renderData),
 				fullBright ? LodUtil.MAX_MC_LIGHT : RenderDataPointUtil.getLightBlock(renderData),

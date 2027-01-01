@@ -27,6 +27,7 @@ import com.seibel.distanthorizons.core.api.internal.chunkUpdating.WorldChunkUpda
 import com.seibel.distanthorizons.core.config.eventHandlers.IgnoredDimensionCsvHandler;
 import com.seibel.distanthorizons.core.dataObjects.BlockBiomeWrapperPair;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
+import com.seibel.distanthorizons.core.dataObjects.transformers.FullDataToRenderDataTransformer;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.level.DhClientLevel;
@@ -138,6 +139,7 @@ public class SharedApi
 				RenderThreadTaskHandler.INSTANCE.clearDebugStats();
 				BlockRenderRegistry.INSTANCE.clear();
 				WorldGeneratorInjector.INSTANCE.clear();
+				FullDataToRenderDataTransformer.clearBrokenPosSet();
 				
 				ClientApi.clearLevelReferences();
 				

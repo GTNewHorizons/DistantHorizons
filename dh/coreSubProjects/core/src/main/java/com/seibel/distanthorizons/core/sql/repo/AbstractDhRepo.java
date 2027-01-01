@@ -562,6 +562,21 @@ public abstract class AbstractDhRepo<TKey, TDTO extends IBaseDTO<TKey>> implemen
 					int syncMode = Config.Common.LodBuilding.databaseSyncMode.get().value;
 					statement.execute("PRAGMA synchronous = "+syncMode+";");
 				}
+				catch (SQLException e)
+				{
+					// this connection won't be stored, so it has to be closed here or its
+					// file handle and native memory would leak each time a connection is attempted
+					try
+					{
+						connection.close();
+					}
+					catch (SQLException closeException)
+					{
+						e.addSuppressed(closeException);
+					}
+					
+					throw e;
+				}
 				
 				return connection;
 			}
