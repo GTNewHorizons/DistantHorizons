@@ -52,7 +52,7 @@ import java.util.List;
  * <Br><Br>
  *
  * Quads are rendered in order: the block's own model, then copied blocks, then added quads. <br>
- * Models are only drawn on block detail LODs, when block models are enabled in the config.
+ * Models are only drawn when block models are enabled in the config.
  *
  * @author Luis Vervaet
  * @version 2026-11-04

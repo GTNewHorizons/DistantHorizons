@@ -32,7 +32,43 @@ layout (std140) uniform fragUniformBlock
     int uNoiseDropoff;
     bool uDitherDhRendering;
     bool uNoiseEnabled;
+    
+    // Fog Uniforms
+    bool uApplyFog;
+    vec4 uFogColor;
+    float uFogScale;
+    float uFogVerticalScale;
+    int uFogFalloffType;
+    
+    float uFarFogStart;
+    float uFarFogLength;
+    float uFarFogMin;
+    float uFarFogRange;
+    float uFarFogDensity;
+    
+    float uHeightFogStart;
+    float uHeightFogLength;
+    float uHeightFogMin;
+    float uHeightFogRange;
+    float uHeightFogDensity;
+    
+    bool uHeightFogEnabled;
+    int uHeightFogFalloffType;
+    bool uHeightBasedOnCamera;
+    float uHeightFogBaseHeight;
+    bool uHeightFogAppliesUp;
+    bool uHeightFogAppliesDown;
+    bool uUseSphericalFog;
+    int uHeightFogMixingMode;
+    float uCameraBlockYPos;
 };
+
+// shaderc needs #include
+#ifdef DH_COMPILED_WITH_SHADERC
+#include <distanthorizons:fog.glsl>
+#else
+#moj_import <distanthorizons:fog.glsl>
+#endif
 
 
 // The random functions for diffrent dimentions
@@ -191,5 +227,11 @@ void main()
         && vTextureTileId == 0u)
     {
         applyNoise(fragColor, viewDist);
+    }
+    
+    // transparent LODs are drawn after the fog pass
+    if (uApplyFog)
+    {
+        fragColor.rgb = mix(fragColor.rgb, uFogColor.rgb, getFogThickness(vertexWorldPos));
     }
 }

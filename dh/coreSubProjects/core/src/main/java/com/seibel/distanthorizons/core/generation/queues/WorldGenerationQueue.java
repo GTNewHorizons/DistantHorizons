@@ -32,6 +32,7 @@ import com.seibel.distanthorizons.core.file.fullDatafile.V2.FullDataSourceProvid
 import com.seibel.distanthorizons.core.generation.DhLightingEngine;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalResult;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalTask;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.level.IDhServerLevel;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
@@ -69,7 +70,7 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	
 	
 	private final IDhApiWorldGenerator generator;
-	private final IDhServerLevel level;
+	public final IDhServerLevel level;
 	
 	/** contains the positions that need to be generated */
 	private final ConcurrentHashMap<Long, DataSourceRetrievalTask> waitingTaskByPos = new ConcurrentHashMap<>();
@@ -91,10 +92,15 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	private DhBlockPos2D generationTargetPos = DhBlockPos2D.ZERO;
 		
 	/** just used for rendering to the F3 menu */
-	private long estimatedRemainingChunkCount = 0;
+	private volatile long estimatedRemainingChunkCount = 0;
+	/** just used for rendering to the F3 menu */
+	private volatile long estimatedRemainingLodCount = 0;
 	
 	private final RollingAverage rollingAverageChunkGenTimeInMs = new RollingAverage(Runtime.getRuntime().availableProcessors() * 500);
 	@Override public RollingAverage getRollingAverageChunkGenTimeInMs() { return this.rollingAverageChunkGenTimeInMs; }
+	
+	private final RollingAverage rollingAverageLodGenTimeInMs = new RollingAverage(Runtime.getRuntime().availableProcessors() * 500);
+	@Override public RollingAverage getRollingAverageLodGenTimeInMs() { return this.rollingAverageLodGenTimeInMs; }
 	
 	
 	
@@ -388,9 +394,16 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		generationFuture.thenRun(() -> 
 		{
 			long totalGenTimeInMs = System.currentTimeMillis() - generationStartMsTime;
-			int chunkCount = worldGenTask.widthInChunks * worldGenTask.widthInChunks;
-			double timePerChunk = (double)totalGenTimeInMs / (double)chunkCount;
-			this.rollingAverageChunkGenTimeInMs.add(timePerChunk);
+			if (this.getRetrievalTypeForPos(taskPos) == ERetrievalType.CHUNK_SIZED)
+			{
+				int chunkCount = worldGenTask.widthInChunks * worldGenTask.widthInChunks;
+				double timePerChunk = (double)totalGenTimeInMs / (double)chunkCount;
+				this.rollingAverageChunkGenTimeInMs.add(timePerChunk);
+			}
+			else
+			{
+				this.rollingAverageLodGenTimeInMs.add(totalGenTimeInMs);
+			}
 		});
 		
 		generationFuture.handle((FullDataSourceV2 fullDataSource, Throwable exception) ->
@@ -653,25 +666,42 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	@Override public byte lowestDataDetail() { return this.generator.getLargestDataDetailLevel(); }
 	@Override public byte highestDataDetail() { return this.generator.getSmallestDataDetailLevel(); }
 	
-	@Override public String getRetrievalTypeName() { return "generating chunks"; }
+	@Override public String getRetrievalTypeName() { return "generating"; }
 	
 	@Override public long getRetrievalEstimatedRemainingChunkCount() { return this.estimatedRemainingChunkCount; }
 	@Override public void setRetrievalEstimatedRemainingChunkCount(long newEstimate) { this.estimatedRemainingChunkCount = newEstimate; }
 	
+	@Override public long getRetrievalEstimatedRemainingLodCount() { return this.estimatedRemainingLodCount; }
+	@Override public void setRetrievalEstimatedRemainingLodCount(long newEstimate) { this.estimatedRemainingLodCount = newEstimate; }
+	
 	@Override 
 	public void addDebugMenuStringsToList(List<String> messageList) { }
 	
-	@Override
-	public int getQueuedChunkCount()
+	@Override public long getQueuedChunkCount() { return this.getQueuedCount(ERetrievalType.CHUNK_SIZED); }
+	@Override public long getQueuedLodCount() { return this.getQueuedCount(ERetrievalType.N_SIZED); }
+	private long getQueuedCount(ERetrievalType retrievalType)
 	{
-		int chunkCount = 0;
+		long queuedCount = 0;
+		
+		// waiting tasks
 		for (long pos : this.waitingTaskByPos.keySet())
 		{
-			int chunkWidth = DhSectionPos.getBlockWidth(pos) / LodUtil.CHUNK_WIDTH;
-			chunkCount += (chunkWidth * chunkWidth);
+			if (this.getRetrievalTypeForPos(pos) == retrievalType)
+			{
+				queuedCount += this.getRetrievalCountForPos(pos);
+			}
 		}
 		
-		return chunkCount;
+		// in progress tasks
+		for (long pos : this.inProgressGenTasksByLodPos.keySet())
+		{
+			if (this.getRetrievalTypeForPos(pos) == retrievalType)
+			{
+				queuedCount += this.getRetrievalCountForPos(pos);
+			}
+		}
+		
+		return queuedCount;
 	}
 	
 	//endregion getters/setters

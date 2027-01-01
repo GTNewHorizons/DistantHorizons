@@ -138,7 +138,7 @@ public class RenderThreadTaskHandler
 		
 		
 		int msPerFrame = 1000 / frameLimit;
-		long nanoPerFrame = msPerFrame * 1_000_000L;
+		long nanoPerFrame = milliSecToNanoSec(msPerFrame);
 		nanoPerFrame /= 2; // divide the time in half so we can only impact half of the framerate at worst
 		this.runRenderThreadTasks(nanoPerFrame);
 	}
@@ -203,6 +203,20 @@ public class RenderThreadTaskHandler
 	}
 	
 	/**
+	 * Does nothing if called from any other thread. <br>
+	 * Should be called repeatedly if the render thread has to wait for a DH thread,
+	 * since that DH thread may be waiting for one of the tasks queued here.
+	 */
+	public void runTasksIfOnRenderThreadForMs(long maxRunMilliseconds)
+	{
+		if (this.running 
+			&& this.isCurrentThread())
+		{
+			this.runRenderThreadTasks(milliSecToNanoSec(maxRunMilliseconds));
+		}
+	}
+	
+	/**
 	 * Should only be called if our render code isn't being hit for some reason.
 	 * Normally this only happens if there's a mod that limits MC's framerate to 0.
 	 */
@@ -222,7 +236,7 @@ public class RenderThreadTaskHandler
 		IMinecraftClientWrapper mcClient = SingletonInjector.INSTANCE.get(IMinecraftClientWrapper.class);
 		if (mcClient != null)
 		{
-			mcClient.executeOnRenderThread(() -> this.runRenderThreadTasks(500 * 1_000_000L));
+			mcClient.executeOnRenderThread(() -> this.runRenderThreadTasks(milliSecToNanoSec(500)));
 		}
 		else
 		{
@@ -241,7 +255,7 @@ public class RenderThreadTaskHandler
 	//===========//
 	// debugging //
 	//===========//
-	//region
+	//region debugging
 	
 	/** 
 	 * if tasks are currently queued the debug
@@ -282,7 +296,7 @@ public class RenderThreadTaskHandler
 			double runTimeAvgInNano = rollingAverage.getAverage();
 			if (!Double.isNaN(runTimeAvgInNano))
 			{
-				double runTimeAvgInMs = runTimeAvgInNano / 1_000_000.0;
+				double runTimeAvgInMs = nanoSecToMilliSec(runTimeAvgInNano);
 				runTimeAvgStr = DECIMAL_NUMBER_FORMAT.format(runTimeAvgInMs);
 			}
 			else
@@ -318,14 +332,34 @@ public class RenderThreadTaskHandler
 	 */
 	public @Nullable QueuedRunnable getCurrentlyRunningTask() { return this.currentQueuedRunnable; }
 	
-	//endregion
+	//endregion debugging
+	
+	
+	
+	//================//
+	// helper methods //
+	//================//
+	//region helper methods
+	
+	private static long milliSecToNanoSec(long milliseconds)
+	{
+		// equivalent to:
+		//return TimeUnit.NANOSECONDS.convert(milliseconds, TimeUnit.MILLISECONDS);
+		return milliseconds * 1_000_000L;
+	}
+	
+	/** double since the provided nano seconds probably won't be an integer number of milliseconds */
+	private static double nanoSecToMilliSec(double milliseconds)
+	{ return milliseconds / 1_000_000L; }
+	
+	//endregion helper methods
 	
 	
 	
 	//================//
 	// helper classes //
 	//================//
-	//region
+	//region helper classes
 	
 	public static class QueuedRunnable implements Runnable
 	{
@@ -398,7 +432,7 @@ public class RenderThreadTaskHandler
 		
 	}
 	
-	//endregion
+	//endregion helper classes
 	
 	
 	

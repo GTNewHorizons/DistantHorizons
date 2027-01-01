@@ -2,6 +2,7 @@ package com.seibel.distanthorizons.core.render;
 
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiCustomRenderRegister;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiFogRenderParam;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.core.api.internal.SharedApi;
 import com.seibel.distanthorizons.core.api.internal.rendering.DhRenderState;
@@ -50,6 +51,9 @@ public class RenderParam extends DhApiRenderParam
 	public IDhApiCustomRenderRegister genericRegister;
 	public DhVec3d exactCameraPosition;
 	public IProfilerWrapper profiler;
+	public DhApiFogRenderParam fogRenderParam;
+	/** true if transparent LODs apply fog in their shader */
+	public boolean transparentLodsApplyFog;
 	
 	public boolean hasBeenValidated = false;
 	

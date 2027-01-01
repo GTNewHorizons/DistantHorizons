@@ -25,7 +25,6 @@ import com.seibel.distanthorizons.api.interfaces.render.renderDef.AbstractDhApiR
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
-import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateTextureAndModelProvider;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IClientLevelWrapper;
@@ -433,11 +432,11 @@ public class BlockRenderRegistry
 			&& TEXTURE_AND_MODEL_PROVIDER.getModel(blockState).length != 0;
 	}
 	
-	/** Models are only drawn at block detail and can't use the base vertex format */
+	/** Models share the textures' max detail level and can't use the base vertex format */
 	public static boolean modelsDrawnAtDetailLevel(byte dataDetailLevel, AbstractDhApiRenderDefinition renderDefinition)
 	{
 		return Config.Client.Advanced.Graphics.Model.enableBlockModels.get()
-			&& dataDetailLevel == LodUtil.BLOCK_DETAIL_LEVEL
+			&& dataDetailLevel <= Config.Client.Advanced.Graphics.Texture.maxTexturedLodDetailLevel.get()
 			&& renderDefinition.getTerrainVertexFormat() != EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE;
 	}
 	

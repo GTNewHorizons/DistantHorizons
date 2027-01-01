@@ -30,6 +30,7 @@ import com.seibel.distanthorizons.core.file.structure.ISaveStructure;
 import com.seibel.distanthorizons.core.generation.queues.IFullDataSourceRetrievalQueue;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalResult;
 import com.seibel.distanthorizons.core.generation.tasks.ERetrievalResultState;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.level.IDhLevel;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -229,6 +230,50 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
 		{
 			worldGenQueue.setRetrievalEstimatedRemainingChunkCount(newCount);
 		}
+	}
+	@Override
+	public void setEstimatedRemainingRetrievalLodCount(long newCount) 
+	{
+		IFullDataSourceRetrievalQueue worldGenQueue = this.worldGenQueueRef.get();
+		if (worldGenQueue != null)
+		{
+			worldGenQueue.setRetrievalEstimatedRemainingLodCount(newCount);
+		}
+	}
+	
+	@Override
+	@Nullable
+	public ERetrievalType getRetrievalTypeForPos(long pos)
+	{
+		IFullDataSourceRetrievalQueue worldGenQueue = this.worldGenQueueRef.get();
+		if (worldGenQueue == null)
+		{
+			return null;
+		}
+		
+		return worldGenQueue.getRetrievalTypeForPos(pos);
+	}
+	@Override
+	public long getRetrievalCountForPos(long pos)
+	{
+		IFullDataSourceRetrievalQueue worldGenQueue = this.worldGenQueueRef.get();
+		if (worldGenQueue == null)
+		{
+			return 0;
+		}
+		
+		return worldGenQueue.getRetrievalCountForPos(pos);
+	}
+	@Override
+	public long getRetrievalQueuedChunkCount()
+	{
+		IFullDataSourceRetrievalQueue worldGenQueue = this.worldGenQueueRef.get();
+		if (worldGenQueue == null)
+		{
+			return 0;
+		}
+		
+		return worldGenQueue.getQueuedChunkCount();
 	}
 	
 	@Override

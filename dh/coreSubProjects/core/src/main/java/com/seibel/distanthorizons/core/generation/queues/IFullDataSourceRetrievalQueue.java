@@ -20,10 +20,13 @@
 package com.seibel.distanthorizons.core.generation.queues;
 
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalResult;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.render.QuadTree.LodQuadTree;
+import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.util.objects.RollingAverage;
+import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 
 import java.io.Closeable;
 import java.util.List;
@@ -70,6 +73,44 @@ public interface IFullDataSourceRetrievalQueue extends Closeable
 	 * Used to make the progress message easier to understand.
 	 */
 	String getRetrievalTypeName();
+	
+	/** 
+	 * Returns how many chunks or LODs need to be retrieved to fill the given position. 
+	 * @see IFullDataSourceRetrievalQueue#getRetrievalTypeForPos(long) 
+	 */
+	default long getRetrievalCountForPos(long pos)
+	{
+		if (this.getRetrievalTypeForPos(pos) == ERetrievalType.CHUNK_SIZED)
+		{
+			long chunkWidth = DhSectionPos.getChunkWidth(pos);
+			return chunkWidth * chunkWidth;
+		}
+		
+		// positions larger than the queue supports will be split into 
+		// their 4 children until they're small enough to be generated
+		int lowestSectionDetail = DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL + this.lowestDataDetail();
+		int splitCount = Math.max(0, DhSectionPos.getDetailLevel(pos) - lowestSectionDetail);
+		return BitShiftUtil.powerOfTwo(splitCount * 2L);
+	}
+	/**
+	 * Returns how the given position will be retrieved. <br>
+	 * Large positions are still {@link ERetrievalType#CHUNK_SIZED} if this queue can only
+	 * handle chunks, since they'll be split up before being retrieved.
+	 */
+	default ERetrievalType getRetrievalTypeForPos(long pos)
+	{
+		boolean chunkSized = (DhSectionPos.getDetailLevel(pos) <= DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL);
+		boolean onlyChunksSupported = (this.lowestDataDetail() <= LodUtil.BLOCK_DETAIL_LEVEL);
+		
+		if (chunkSized || onlyChunksSupported)
+		{
+			return ERetrievalType.CHUNK_SIZED;
+		}
+		else
+		{
+			return ERetrievalType.N_SIZED;
+		}
+	}
 	
 	//endregion
 	
@@ -146,17 +187,31 @@ public interface IFullDataSourceRetrievalQueue extends Closeable
 	int getWaitingTaskCount();
 	int getInProgressTaskCount();
 	
-	/** returns how many chunks are currently queued for retrieval */
-	int getQueuedChunkCount();
+	/** returns how many chunks are currently queued or in progress, doesn't include N-sized LODs */
+	long getQueuedChunkCount();
+	/** returns how many N-sized LODs are currently queued or in progress, doesn't include chunks */
+	long getQueuedLodCount();
 	
-	/** used for displaying a progress update to the user */
+	/** 
+	 * Used for displaying a progress update to the user. <br>
+	 * Only includes chunks that haven't been queued yet, doesn't include N-sized LODs.
+	 */
 	long getRetrievalEstimatedRemainingChunkCount();
 	void setRetrievalEstimatedRemainingChunkCount(long newEstimate);
+	
+	/** 
+	 * Used for displaying a progress update to the user. <br>
+	 * Only includes N-sized LODs that haven't been queued yet, doesn't include chunks.
+	 */
+	long getRetrievalEstimatedRemainingLodCount();
+	void setRetrievalEstimatedRemainingLodCount(long newEstimate);
 
 	void addDebugMenuStringsToList(List<String> messageList);
 	
-	/** Can be used to determine roughly how fast the world generator is running. */
+	/** Can be used to determine roughly how fast chunks are being retrieved. */
 	RollingAverage getRollingAverageChunkGenTimeInMs();
+	/** Can be used to determine roughly how fast N-sized LODs are being retrieved. */
+	RollingAverage getRollingAverageLodGenTimeInMs();
 	
 	//endregion
 	
