@@ -76,6 +76,8 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
 	protected final DelayedDataSourceSaveCache delayedFullDataSourceSaveCache = new DelayedDataSourceSaveCache(this::onDataSourceSaveAsync, 10_000);
 	
 	private final ConcurrentHashMap<Long, CompletableFuture<DataSourceRetrievalResult>> queuedRetrievalFutureByPos = new ConcurrentHashMap<>();
+	/** see {@link #markForRegeneration} */
+	private final Set<Long> clearAfterGenerationPosSet = ConcurrentHashMap.newKeySet();
 	
 	
 	
@@ -148,6 +150,10 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
 				LodUtil.assertTrue(genTaskResult.dataSource != null, "Successful retrieval object should have a datasource.");
 				
 				this.dataUpdater.updateDataSource(genTaskResult.dataSource);
+				if (this.clearAfterGenerationPosSet.remove(genPos))
+				{
+					this.dataUpdater.markForRegeneration(genPos);
+				}
 				
 				// synchronized to prevent a rare issue where the world generator is being shut down while this listener is firing
 				synchronized (this.onWorldGenTaskCompleteListeners)
@@ -274,6 +280,18 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
 		}
 		
 		return worldGenQueue.getQueuedChunkCount();
+	}
+	
+	@Override
+	public void markForRegeneration(long pos)
+	{
+		// a running generation may have read the chunks before they changed and writes after this,
+		// so the position is marked again right after its result is written
+		if (this.queuedRetrievalFutureByPos.containsKey(pos))
+		{
+			this.clearAfterGenerationPosSet.add(pos);
+		}
+		super.markForRegeneration(pos);
 	}
 	
 	@Override
