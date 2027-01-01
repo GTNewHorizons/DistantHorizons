@@ -195,7 +195,7 @@ public class PregenManager
 					chunksToGenerate,
 					chunkRatePerSecond,
 					this.generatedPercentage.getValue(),
-					FormatUtil.formatEta(Duration.ofMillis((long) etaMs))
+					FormatUtil.formatMsEta((long)etaMs)
 			);
 		}
 		

@@ -214,6 +214,10 @@ public class LodRenderer implements IDebugRenderable
 			}
 			
 			DhApiBeforeFogRenderEvent.EventParam fogRenderEventParam = FogRenderParamFactory.getRenderParam(renderParams);
+			renderParams.fogRenderParam = fogRenderEventParam.getFogRenderParam();
+			// default to fog being disabled so
+			// the DhApiBeforeFogRenderEvent's cancellation will be respected
+			renderParams.transparentLodsApplyFog = false;
 			
 			//endregion
 			
@@ -312,15 +316,7 @@ public class LodRenderer implements IDebugRenderable
 					this.renderGenericObjects(renderParams, genericRegister, genericRenderer, false);
 				}
 				
-				// combined pass transparent rendering
-				if (!deferTransparentRendering
-					&& Config.Client.Advanced.Graphics.Quality.transparency.get() == EDhApiTransparency.COMPLETE)
-				{
-					profiler.popPush("LOD Transparent");
-					this.renderTerrain(terrainRenderer, renderBufferHandler, renderParams, EDhApiTerrainRenderPass.TRANSPARENT);
-				}
-				
-				// fog
+				// fog, before transparent LODs
 				boolean cancelFogEvent = ApiEventInjector.INSTANCE.fireAllEvents(DhApiBeforeFogRenderEvent.class, fogRenderEventParam);
 				if (renderFog
 					&& !cancelFogEvent)
@@ -328,6 +324,15 @@ public class LodRenderer implements IDebugRenderable
 					profiler.popPush("LOD Fog");
 					
 					fogRenderer.render(renderParams, fogRenderEventParam.getFogRenderParam());
+					renderParams.transparentLodsApplyFog = true; // fog will also need to be applied during the next terrain pass
+				}
+				
+				// combined pass transparent rendering
+				if (!deferTransparentRendering
+					&& Config.Client.Advanced.Graphics.Quality.transparency.get() == EDhApiTransparency.COMPLETE)
+				{
+					profiler.popPush("LOD Transparent");
+					this.renderTerrain(terrainRenderer, renderBufferHandler, renderParams, EDhApiTerrainRenderPass.TRANSPARENT);
 				}
 				
 				// far plane clip fading

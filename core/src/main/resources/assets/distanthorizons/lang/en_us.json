@@ -347,7 +347,7 @@
   "distanthorizons.config.client.advanced.graphics.model.enableBlockModels":
     "Enable LOD Models",
   "distanthorizons.config.client.advanced.graphics.model.enableBlockModels.@tooltip":
-    "If true nearby LODs will render blocks with their real shape \ninstead of full cubes. \nIf false all LODs render as full cubes. \n\nOnly applies to the highest detail LODs.",
+    "If true nearby LODs will render blocks with their real shape \ninstead of full cubes. \nIf false all LODs render as full cubes.",
   "distanthorizons.config.client.advanced.graphics.model.enableNonCollidingBlockModels":
     "Render Models Without Collision",
   "distanthorizons.config.client.advanced.graphics.model.enableNonCollidingBlockModels.@tooltip":

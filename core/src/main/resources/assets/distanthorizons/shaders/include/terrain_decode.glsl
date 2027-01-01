@@ -21,12 +21,12 @@ vec4 dh_fetchRecordTexel(int texelIndex)
 const uint DH_RECORD_DIRECTION_MASK = 7u;
 const uint DH_RECORD_MODEL_FLAG = 8u;
 const uint DH_RECORD_MODEL_UV_FLAG = 16u;
-const uint DH_RECORD_FLAT_NEAR_SIDE_FLAG = 32u;
 // the detail level is stored in the last word, see LodQuadBuilder for more info
 const uint DH_RECORD_DETAIL_LEVEL_SHIFT = 16u;
-// flag bits of the per-vertex formats, see EDhApiTerrainVertexFormat
+// model records store their height minus 1
+const uint DH_RECORD_MODEL_HEIGHT_SHIFT = 24u;
+// flag bit of the per-vertex formats, see EDhApiTerrainVertexFormat
 const uint DH_MODEL_UV_FLAG = 1u;
-const uint DH_FLAT_NEAR_SIDE_FLAG = 2u;
 
 // each direction's corners, the same as LodQuadBuilder.DIRECTION_VERTEX_IBO_QUAD
 const ivec2 DH_DIRECTION_CORNERS[24] = ivec2[24](
@@ -146,32 +146,36 @@ DhVertex dh_decodeVertex(int vertexIndex)
 	vertex.packedNormal = 0u;
 	vertex.blockId = lastWords.z & 0xFFFFFFu;
 
+	// horizontal positions and widths are in LOD column units,
+	// vertical positions and heights are in blocks
+	uint detailLevel = (lastWords.w >> DH_RECORD_DETAIL_LEVEL_SHIFT) & 0xFFu;
+	float columnBlockWidth = float(1u << detailLevel);
+	vec3 columnToBlockScale = vec3(columnBlockWidth, 1.0, columnBlockWidth);
+
 	if ((directionAndFlags & DH_RECORD_MODEL_FLAG) != 0u)
 	{
 		uvec4 cornerWords = dh_readModelCorner(int(firstWords.z), corner);
 		// corner plus plant offset, signed 256ths of a block
 		ivec3 corner256 = ivec3(int(cornerWords.x << 16u) >> 16, int(cornerWords.x) >> 16, int(cornerWords.y << 16u) >> 16)
 			+ ivec3(int(lastWords.x << 22u) >> 22, int(lastWords.x << 12u) >> 22, int(lastWords.x << 2u) >> 22);
+		// stretch the model to fill its space
+		float modelHeight = float((lastWords.w >> DH_RECORD_MODEL_HEIGHT_SHIFT) + 1u);
+		vec3 modelCorner = (vec3(corner256) / 256.0) * vec3(columnBlockWidth, modelHeight, columnBlockWidth);
 		// nothing sticks out above lowered water
 		if (lastWords.y != 0u)
 		{
-			corner256.y = min(corner256.y, dh_getWaterSurface256(lastWords.y, vec2(corner256.xz) / 256.0));
+			float topBlockSurface = float(dh_getWaterSurface256(lastWords.y, vec2(corner256.xz) / 256.0)) / 256.0;
+			modelCorner.y = min(modelCorner.y, modelHeight - 1.0 + topBlockSurface);
 		}
 
-		vertex.position = blockPos + vec3(corner256) / 256.0;
+		vertex.position = (blockPos * columnToBlockScale) + modelCorner;
 		vertex.meta = lastWords.w & 0xFFu;
 		vertex.color = dh_unpackColor(firstWords.w);
-		vertex.flags = DH_MODEL_UV_FLAG | (((directionAndFlags & DH_RECORD_FLAT_NEAR_SIDE_FLAG) != 0u) ? DH_FLAT_NEAR_SIDE_FLAG : 0u);
+		vertex.flags = DH_MODEL_UV_FLAG;
 		vertex.modelUv = vec2((cornerWords.y >> 16u) & 0xFFu, cornerWords.y >> 24u) / 255.0;
 		vertex.packedNormal = cornerWords.z & 0xFFFFu;
 		return vertex;
 	}
-
-	// box records' horizontal positions and widths are in LOD column units,
-	// vertical positions and heights are in blocks
-	uint detailLevel = (lastWords.w >> DH_RECORD_DETAIL_LEVEL_SHIFT) & 0xFFu;
-	float columnBlockWidth = float(1u << detailLevel);
-	vec3 columnToBlockScale = vec3(columnBlockWidth, 1.0, columnBlockWidth);
 
 	// box face corner, the same as LodQuadBuilder.putQuad
 	ivec2 cornerBase = DH_DIRECTION_CORNERS[int(direction) * 4 + corner];

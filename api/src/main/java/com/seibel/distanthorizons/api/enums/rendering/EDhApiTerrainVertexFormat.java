@@ -45,7 +45,7 @@ public enum EDhApiTerrainVertexFormat
 	 * ushort texture tile id
 	 * </code>
 	 */
-	POS_META_COLOR_MATERIAL_NORMAL_TEXTURE(16),
+	POS_META_COLOR_MATERIAL_NORMAL_TEXTURE(16, false),
 	
 	/**
 	 * 24 bytes per vertex, the same as {@link #POS_META_COLOR_MATERIAL_NORMAL_TEXTURE} followed by: <br>
@@ -62,10 +62,9 @@ public enum EDhApiTerrainVertexFormat
 	 * </code>
 	 * The offsets are in 256ths of a block and are added to the position (lowered fluid surfaces). <br>
 	 * Model quads and box faces with model uvs set flag bit 0 and use u, v, other box faces leave the flags, u, v, and normal as 0. <br>
-	 * Flat models less than 1/16 from a side also set flag bit 1, they're pulled toward the camera. <br>
 	 * Flagged vertices read x, y, z as signed shorts since model corners can be below 0.
 	 */
-	POS_META_COLOR_MATERIAL_NORMAL_TEXTURE_OFFSET(24),
+	POS_META_COLOR_MATERIAL_NORMAL_TEXTURE_OFFSET(24, false),
 	
 	/**
 	 * 32 bytes per quad, stored in a 1024 texel wide 2D texture and read by vertex index.
@@ -95,7 +94,6 @@ public enum EDhApiTerrainVertexFormat
 	 * instead of repeating every block. <br><br>
 	 *
 	 * Model quads (flag bit 3 is 1) are a single face of a block model.
-	 * They're only used at block detail (detail level 0), so their positions are in blocks.
 	 * Each unique face's corner positions, uvs, and normal are stored once in the model table
 	 * (see {@link IDhApiModelTable}) and referenced by index. <br>
 	 * <code>
@@ -106,25 +104,30 @@ public enum EDhApiTerrainVertexFormat
 	 * 10 bit signed model offset x, y, z, in 256ths of a block <br>
 	 * ubyte how far the water surface is lowered at each block corner, in 256ths of a block <br>
 	 * 24 bit block id, ubyte material id <br>
-	 * ubyte sky + block light, ubyte direction (bits 0-2) + flags, ushort padding
+	 * ubyte sky + block light, ubyte direction (bits 0-2) + flags, ubyte detail level, ubyte height minus 1
 	 * </code>
 	 * The model offset is added to every corner,
-	 * and any corner above the water surface is lowered to it. <br>
-	 * If flag bit 5 is set the model is flat and less than 1/16 of a block from a side,
-	 * these quads are pulled toward the camera to prevent z-fighting. <br><br>
+	 * and any corner above the water surface is lowered to it. <br><br>
 	 *
 	 * {@link IDhApiRenderProxy#getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat)} returns GLSL that reads
 	 * both record types, so shaders don't need to parse the records themselves.
 	 *
 	 * @since API 7.4.0
 	 */
-	INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META(8);
+	INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META(8, true);
 	
 	
 	
 	public final int bytesPerVertex;
+	/** 
+	 * False if all data is stored in the VBO <br>
+	 * True if we use an index buffer to point to shared vertex data in a texture or other shared resource. <br>
+	 * 
+	 * @since API 7.5.0 
+	 */
+	public final boolean indexed;
 	
-	EDhApiTerrainVertexFormat(int bytesPerVertex) 
+	EDhApiTerrainVertexFormat(int bytesPerVertex, boolean indexed) 
 	{
 		this.bytesPerVertex = bytesPerVertex;
 		if (this.bytesPerVertex % 4 != 0)
@@ -132,6 +135,8 @@ public enum EDhApiTerrainVertexFormat
 			// This is just for dev time validation
 			throw new UnsupportedOperationException("Vertex Formats must be multiples of 4.");
 		}
+		
+		this.indexed = indexed;
 	}
 	
 	

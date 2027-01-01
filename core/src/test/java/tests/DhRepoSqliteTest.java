@@ -35,9 +35,18 @@ import testItems.sql.TestSingleKeyDto;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.Driver;
+import java.sql.DriverManager;
+import java.sql.DriverPropertyInfo;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -211,6 +220,48 @@ public class DhRepoSqliteTest
 			{
 				compoundKeyRepo.close();
 			}
+		}
+	}
+	
+	/** 
+	 * If a connection opens but can't be set up (IE the database file is corrupt)
+	 * it must be closed, otherwise each retry leaks a file handle and native memory.
+	 */
+	@Test
+	public void testFailedConnectionIsClosed() throws SQLException, IOException
+	{
+		File corruptDbFile = File.createTempFile("dhCorruptTest", ".sqlite");
+		ConnectionTrackingDriver driver = new ConnectionTrackingDriver();
+		DriverManager.registerDriver(driver);
+		try
+		{
+			// not a valid SQLite header, SQLite will open the file but fail when running the first statement 
+			byte[] garbage = new byte[8192];
+			Arrays.fill(garbage, (byte) 'x');
+			Files.write(corruptDbFile.toPath(), garbage);
+			
+			try
+			{
+				new TestPrimaryKeyRepo(ConnectionTrackingDriver.DATABASE_TYPE, corruptDbFile);
+				Assert.fail("Opening a corrupt database should have failed.");
+			}
+			catch (RuntimeException e)
+			{
+				boolean isSqlException = (e.getCause() instanceof SQLException);
+				Assert.assertTrue("Unexpected failure cause: [" + e.getCause() + "].", isSqlException);
+			}
+			
+			Assert.assertEquals("There should only be 1 connection in this unit test", 1, driver.connections.size());
+			Assert.assertTrue("Connection leaked", driver.connections.get(0).isClosed());
+		}
+		finally
+		{
+			for (Connection connection : driver.connections)
+			{
+				connection.close();
+			}
+			DriverManager.deregisterDriver(driver);
+			Files.deleteIfExists(corruptDbFile.toPath());
 		}
 	}
 	
@@ -394,5 +445,46 @@ public class DhRepoSqliteTest
 	
 	
 	
+	
+	
+	
+	
+	//================//
+	// helper classes //
+	//================//
+	
+	/** Opens normal SQLite connections and remembers them, so tests can check if they were closed. */
+	private static class ConnectionTrackingDriver implements Driver
+	{
+		public static final String DATABASE_TYPE = "jdbc:dhtrackedsqlite";
+		
+		public final List<Connection> connections = new ArrayList<>();
+		
+		@Override
+		public Connection connect(String url, Properties info) throws SQLException
+		{
+			if (!this.acceptsURL(url))
+			{
+				return null;
+			}
+			
+			Connection connection = DriverManager.getConnection(url.replace(DATABASE_TYPE, DhRepoSqliteTest.DATABASE_TYPE), info);
+			this.connections.add(connection);
+			return connection;
+		}
+		
+		@Override
+		public boolean acceptsURL(String url) { return url.startsWith(DATABASE_TYPE + ":"); }
+		@Override
+		public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) { return new DriverPropertyInfo[0]; }
+		@Override
+		public int getMajorVersion() { return 1; }
+		@Override
+		public int getMinorVersion() { return 0; }
+		@Override
+		public boolean jdbcCompliant() { return false; }
+		@Override
+		public java.util.logging.Logger getParentLogger() { return java.util.logging.Logger.getGlobal(); }
+	}
 	
 }

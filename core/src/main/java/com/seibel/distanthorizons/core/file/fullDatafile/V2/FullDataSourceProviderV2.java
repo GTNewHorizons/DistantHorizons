@@ -29,6 +29,7 @@ import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.file.fullDatafile.IDataSourceUpdateListenerFunc;
 import com.seibel.distanthorizons.core.file.structure.ISaveStructure;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalResult;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.level.IDhLevel;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -104,7 +105,7 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 	//=============//
 	// constructor //
 	//=============//
-	//region
+	//region constructor
 	
 	public FullDataSourceProviderV2(IDhLevel level, ISaveStructure saveStructure) throws SQLException, IOException { this(level, saveStructure, null); }
 	public FullDataSourceProviderV2(IDhLevel level, ISaveStructure saveStructure, @Nullable File saveDirOverride) throws SQLException, IOException
@@ -124,42 +125,42 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 		
 	}
 	
-	//endregion
+	//endregion constructor
 	
 	
 	
 	//=================//
 	// event listeners //
 	//=================//
-	//region
+	//region event listeners
 	
 	public void addDataSourceUpdateListener(IDataSourceUpdateListenerFunc<FullDataSourceV2> listener)
 	{ this.dataUpdater.addDataSourceUpdateListener(listener); }
 	public void removeDataSourceUpdateListener(IDataSourceUpdateListenerFunc<FullDataSourceV2> listener)
 	{ this.dataUpdater.removeDataSourceUpdateListener(listener); }
 	
-	//endregion
+	//endregion event listeners
 	
 	
 	
 	//================//
 	// DTO converters //
 	//================//
-	//region
+	//region DTO converters
 	
 	protected FullDataSourceV2 createDataSourceFromDto(FullDataSourceV2DTO dto) throws InterruptedException, IOException, DataCorruptedException
 	{ return dto.createDataSource(this.level.getLevelWrapper(), null); }
 	protected FullDataSourceV2 createAdjDataSourceFromDto(FullDataSourceV2DTO dto, EDhDirection direction) throws InterruptedException, IOException, DataCorruptedException
 	{ return dto.createDataSource(this.level.getLevelWrapper(), direction); }
 	
-	//endregion
+	//endregion DTO converters
 	
 	
 	
 	//=========================//
 	// basic DataSource getter //
 	//=========================//
-	//region
+	//region basic DataSource getter
 	
 	/**
 	 * Returns the {@link FullDataSourceV2} for the given section position. <Br>
@@ -293,14 +294,14 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 		}
 	}
 	
-	//endregion
+	//endregion basic DataSource getter
 	
 	
 	
 	//=================//
 	// partial getters //
 	//=================//
-	//region
+	//region partial getters
 	
 	/** 
 	 * Only returns the data row/column for the given compass-cardinal
@@ -356,14 +357,14 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 		return null;
 	}
 	
-	//endregion
+	//endregion partial getters
 	
 	
 	
 	//=======================//
 	// retrieval (world gen) //
 	//=======================//
-	//region
+	//region retrieval (world gen)
 
 	/** Returns the generation plan applicable to this provider. */
 	public EDhApiGeneratorPlan getGeneratorPlan() { return Config.Common.WorldGenerator.generatorPlan.get(); }
@@ -403,7 +404,7 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 	}
 
 	/** Checks bounds before submitting a missing section to the retrieval queue. */
-	public boolean isRetrievalAllowed(long pos)
+	public boolean isPosInRetrievalRange(long pos)
 	{
 		return WorldGenUtil.isPosInWorldGenRange(
 			pos,
@@ -427,30 +428,41 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 	
 	public void clearRetrievalQueue() { }
 	
-	/** Can be used to display how many total chunk retrieval requests should be available. */
+	/** Can be used to display how many chunks still need to be queued, doesn't include N-sized LODs. */
 	public void setEstimatedRemainingRetrievalChunkCount(long newCount) { }
+	/** Can be used to display how many N-sized LODs still need to be queued, doesn't include chunks. */
+	public void setEstimatedRemainingRetrievalLodCount(long newCount) { }
+	
+	/** @return null if this provider can't currently retrieve anything */
+	@Nullable
+	public ERetrievalType getRetrievalTypeForPos(long pos) { return null; }
+	/** @return how many chunks or LODs are needed to fill the given position, 0 if this provider can't currently retrieve anything */
+	public long getRetrievalCountForPos(long pos) { return 0; }
+	/** @return how many chunks are currently queued or in progress, 0 if this provider can't currently retrieve anything */
+	public long getRetrievalQueuedChunkCount() { return 0; }
+	
 	public void setCanRegenerate(boolean canRegen) {}
 	
-	//endregion
+	//endregion retrieval (world gen)
 	
 	
 	
 	//=============//
 	// data update //
 	//=============//
-	//region
+	//region data update
 	
 	public CompletableFuture<Void> updateDataSourceAsync(@NotNull FullDataSourceV2 inputData)
 	{ return this.dataUpdater.updateDataSourceAsync(inputData); }
 	
-	//endregion
+	//endregion data update
 	
 	
 	
 	//========================//
 	// multiplayer networking //
 	//========================//
-	//region
+	//region multiplayer networking
 	
 	@Nullable
 	public Long getTimestampForPos(long pos)
@@ -463,28 +475,28 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 		return this.repo.getTimestampForPos(pos); 
 	}
 	
-	//endregion
+	//endregion multiplayer networking
 	
 	
 	
 	//===========//
 	// debugging //
 	//===========//
-	//region
+	//region debugging
 	
 	public void addDebugMenuStringsToList(List<String> messageList)
 	{
 		this.dataMigratorV1.addDebugMenuStringsToList(messageList);
 	}
 	
-	//endregion
+	//endregion debugging
 	
 	
 	
 	//===========//
 	// overrides //
 	//===========//
-	//region
+	//region overrides
 	
 	@Override
 	public void debugRender(IDhApiDebugWireframeRenderer renderer)
@@ -509,7 +521,7 @@ public class FullDataSourceProviderV2 implements IDebugRenderable, AutoCloseable
 		this.repo.close();
 	}
 	
-	//endregion
+	//endregion overrides
 	
 	
 	

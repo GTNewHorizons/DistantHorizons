@@ -36,14 +36,22 @@ public class LodUtil
 	 * In order of nearest to farthest: <br>
 	 * Red, Orange, Yellow, Green, Cyan, Blue, Magenta, white, gray, black
 	 */
-	public static final int[] DEBUG_DETAIL_LEVEL_COLORS = new int[]{
-			ColorUtil.rgbToInt(255, 0, 0), ColorUtil.rgbToInt(255, 127, 0),
-			ColorUtil.rgbToInt(255, 255, 0), ColorUtil.rgbToInt(127, 255, 0),
-			ColorUtil.rgbToInt(0, 255, 0), ColorUtil.rgbToInt(0, 255, 127),
-			ColorUtil.rgbToInt(0, 255, 255), ColorUtil.rgbToInt(0, 127, 255),
-			ColorUtil.rgbToInt(0, 0, 255), ColorUtil.rgbToInt(127, 0, 255),
-			ColorUtil.rgbToInt(255, 0, 255), ColorUtil.rgbToInt(255, 127, 255),
-			ColorUtil.rgbToInt(255, 255, 255)};
+	public static final int[] DEBUG_DETAIL_LEVEL_COLORS = new int[]
+	{
+		ColorUtil.rgbToInt(255, 0, 0), // red
+		ColorUtil.rgbToInt(255, 127, 0), // orange
+		ColorUtil.rgbToInt(255, 255, 0), // yellow
+		ColorUtil.rgbToInt(127, 255, 0), // lime green
+		ColorUtil.rgbToInt(0, 255, 0), // green
+		ColorUtil.rgbToInt(0, 255, 127), // aqua green
+		ColorUtil.rgbToInt(0, 255, 255),  // cyan
+		ColorUtil.rgbToInt(0, 127, 255), // light blue
+		ColorUtil.rgbToInt(0, 0, 255),  // blue
+		ColorUtil.rgbToInt(127, 0, 255), // purple
+		ColorUtil.rgbToInt(255, 0, 255), // magenta
+		ColorUtil.rgbToInt(255, 127, 255), // thanos purple
+		ColorUtil.rgbToInt(255, 255, 255) // white
+	};
 	
 	
 	/** 512 blocks wide */

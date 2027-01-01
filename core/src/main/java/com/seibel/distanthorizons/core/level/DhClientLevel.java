@@ -118,15 +118,25 @@ public class DhClientLevel extends AbstractDhLevel implements IDhClientLevel
 		File saveFolder = saveStructure.getSaveFolder(clientLevelWrapper);
 		File pre23Folder = saveStructure.getPre23SaveFolder(clientLevelWrapper);
 		
-		saveFolder.mkdirs();
-		
-		if (pre23Folder.exists())
+		// both folders are the same when the save structure is overridden, there is nothing to move then
+		if (pre23Folder.exists() && !pre23Folder.equals(saveFolder))
 		{
-			if (!pre23Folder.renameTo(saveFolder))
+			if (saveFolder.exists())
 			{
-				throw new RuntimeException("Could not move old save data folder: [" + pre23Folder.getAbsolutePath() + "] to [" + saveFolder.getAbsolutePath() + "].");
+				LOGGER.warn("Old save data folder [" + pre23Folder.getAbsolutePath() + "] wasn't moved because the save data folder [" + saveFolder.getAbsolutePath() + "] already exists.");
+			}
+			else
+			{
+				// only create the parent, moving onto an existing folder fails on Windows
+				saveFolder.getAbsoluteFile().getParentFile().mkdirs();
+				if (!pre23Folder.renameTo(saveFolder))
+				{
+					throw new RuntimeException("Could not move old save data folder: [" + pre23Folder.getAbsolutePath() + "] to [" + saveFolder.getAbsolutePath() + "].");
+				}
 			}
 		}
+		
+		saveFolder.mkdirs();
 		
 		if (!saveFolder.exists())
 		{

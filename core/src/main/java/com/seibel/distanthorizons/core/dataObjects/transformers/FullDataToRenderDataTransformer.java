@@ -44,12 +44,13 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.world.IClientLevelWrapp
 import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 import com.seibel.distanthorizons.coreapi.util.ColorUtil;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongPredicate;
 
 /**
@@ -61,7 +62,8 @@ public class FullDataToRenderDataTransformer
 	
 	private static final IWrapperFactory WRAPPER_FACTORY = SingletonInjector.INSTANCE.get(IWrapperFactory.class);
 	
-	private static final LongOpenHashSet BROKEN_POS_SET = new LongOpenHashSet();
+	/** shared by every render loader thread, so it must be thread safe */
+	private static final Set<Long> BROKEN_POS_SET = ConcurrentHashMap.newKeySet();
 	private static final PhantomArrayListPool ARRAY_LIST_POOL = new PhantomArrayListPool("Data Transformer");
 	
 	private static HashSet<IBlockStateWrapper> snowLayerBlockStates = null;
@@ -71,7 +73,7 @@ public class FullDataToRenderDataTransformer
 	//==============================//
 	// public transformer interface //
 	//==============================//
-	//region
+	//region public transformer interface
 	
 	@Nullable
 	public static ColumnRenderSource transformFullDataToRenderSource(
@@ -99,14 +101,14 @@ public class FullDataToRenderDataTransformer
 		}
 	}
 	
-	//endregion
+	//endregion public transformer interface
 	
 	
 	
 	//==============//
 	// transformers //
 	//==============//
-	//region
+	//region transformers
 	
 	/**
 	 * Creates a LodNode for a chunk in the given world.
@@ -212,8 +214,9 @@ public class FullDataToRenderDataTransformer
 	/** The brightest sky light from the see-through blocks next to this block */
 	private static int getSideSkyLight(FullDataSourceV2 fullDataSource, IBlockStateWrapper block, int blockX, int blockZ, int blockY)
 	{
-		int relX = blockX & (FullDataSourceV2.WIDTH - 1);
-		int relZ = blockZ & (FullDataSourceV2.WIDTH - 1);
+		byte detailLevel = fullDataSource.getDataDetailLevel();
+		int relX = BitShiftUtil.divideByPowerOfTwo(blockX, detailLevel) & (FullDataSourceV2.WIDTH - 1);
+		int relZ = BitShiftUtil.divideByPowerOfTwo(blockZ, detailLevel) & (FullDataSourceV2.WIDTH - 1);
 		
 		int brightestLight = LodUtil.MIN_MC_LIGHT;
 		for (EDhDirection direction : EDhDirection.CARDINAL_COMPASS)
@@ -441,7 +444,6 @@ public class FullDataToRenderDataTransformer
 		}
 	}
 	
-	/** Models are only drawn at block detail */
 	private static boolean isDrawnAsModel(IBlockStateWrapper block, boolean modelsInThisColumn)
 	{ return modelsInThisColumn && BlockRenderRegistry.usesModel(block); }
 	
@@ -566,9 +568,8 @@ public class FullDataToRenderDataTransformer
 			}
 			catch (IndexOutOfBoundsException e)
 			{
-				if (!BROKEN_POS_SET.contains(fullDataMapping.getPos()))
+				if (BROKEN_POS_SET.add(fullDataMapping.getPos()))
 				{
-					BROKEN_POS_SET.add(fullDataMapping.getPos());
 					String levelId = levelWrapper.getDhIdentifier();
 					LOGGER.warn("Unable to get data point with id ["+id+"] " +
 							"(Max possible ID: ["+fullDataMapping.getMaxValidId()+"]) " +
@@ -991,8 +992,23 @@ public class FullDataToRenderDataTransformer
 		renderColumnData.setVoid(columnData);
 	}
 	
-	//endregion
+	//endregion transformers
 	
+	
+	
+	//================//
+	// world shutdown //
+	//================//
+	//region
+	
+	public static void clearBrokenPosSet() 
+	{
+		// clearing the broken positions is necessary so different
+		// worlds will render correctly
+		BROKEN_POS_SET.clear(); 
+	}
+	
+	//endregion
 	
 	
 }

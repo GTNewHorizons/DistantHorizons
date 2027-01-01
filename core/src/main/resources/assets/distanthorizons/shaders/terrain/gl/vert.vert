@@ -28,9 +28,6 @@ uniform float uFrameMod8;
 uniform float uViewWidth;
 uniform float uViewHeight;
 
-// fraction of their distance flat models are pulled toward the camera
-const float FLAT_MODEL_PULL = 0.001;
-
 
 vec2 jitterOffsets[8] = vec2[8](
     vec2( 0.125, -0.375),
@@ -112,12 +109,6 @@ void main()
     if (!uIsWhiteWorld)
     {
         vertexColor *= vertex.color;
-    }
-    
-    // keeps flat models from z-fighting with the block behind them
-    if ((vertex.flags & DH_FLAT_NEAR_SIDE_FLAG) != 0u)
-    {
-        vertexWorldPos *= 1.0 - FLAT_MODEL_PULL;
     }
     
     gl_Position = uCombinedMatrix * vec4(vertexWorldPos, 1.0);
