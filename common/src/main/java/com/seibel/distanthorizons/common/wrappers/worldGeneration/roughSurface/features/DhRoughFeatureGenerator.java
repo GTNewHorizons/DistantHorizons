@@ -77,9 +77,9 @@ import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
  * Has two modes: <br>
  * - {@link DhRoughFeatureGenerator#generateFeatures}: runs MC's tree generation, 
  *      which puts most trees where they should be but gets slow for large areas. 
- *      Can also generate ground cover (IE grass, flowers, and seagrass). <br>
- * - {@link DhRoughFeatureGenerator#getCanopy}: re-uses a small area of trees for the whole biome,
- *      which has the correct type and number of trees, but not in the correct position.
+ *      Also generates ground cover (IE grass, flowers, and seagrass). <br>
+ * - {@link DhRoughFeatureGenerator#getCanopy}: re-uses a small area of trees and ground cover for the whole biome,
+ *      which has the correct type and number of plants, but not in the correct position.
  *      {@link DhRoughFeatureGenerator#getUnderwaterCanopy} does the same for underwater features (IE coral).
  */
 public final class DhRoughFeatureGenerator
@@ -300,16 +300,12 @@ public final class DhRoughFeatureGenerator
 	/** 
 	 * Adds trees to the given level for every chunk in the given area. <br>
 	 * Trees can extend outside their chunk, so an extra chunk should be included on each side.
-	 *
-	 * @param includeGroundCover if true grass, flowers, etc. will also be placed,
-	 *                           this is slower and only useful for LODs that render block models.
 	 */
 	public void generateFeatures(
 		DhRoughWorldGenLevel level,
 		// positions are inclusive
 		int minChunkX, int minChunkZ, 
-		int maxChunkX, int maxChunkZ,
-		boolean includeGroundCover)
+		int maxChunkX, int maxChunkZ)
 	{
 		this.generateFeatures(level,
 			minChunkX, minChunkZ,
@@ -318,7 +314,7 @@ public final class DhRoughFeatureGenerator
 			{
 				return this.treeFeatureSet.contains(feature)
 					|| this.coralFeatureSet.contains(feature)
-					|| (includeGroundCover && this.groundCoverFeatureSet.contains(feature));
+					|| this.groundCoverFeatureSet.contains(feature);
 			}
 		);
 	}
@@ -437,7 +433,7 @@ public final class DhRoughFeatureGenerator
 	
 	/** 
 	 * @param groundBlockGetter returns the surface block for a biome at a given position
-	 * @return null if the biome doesn't have any trees 
+	 * @return null if the biome doesn't have any trees or ground cover 
 	 */
 	@Nullable
 	public DhRoughFeatureGenerator.DhTreeCanopy getCanopy(Holder<Biome> biome, IGroundBlockGetter groundBlockGetter)
@@ -446,7 +442,8 @@ public final class DhRoughFeatureGenerator
 		if (canopy == null)
 		{
 			canopy = this.treeCanopyByBiome.computeIfAbsent(biome,
-				(key) -> this.createCanopy(key, groundBlockGetter, this.treeCanopyGenHeight, this.treeFeatureSet::contains));
+				(key) -> this.createCanopy(key, groundBlockGetter, this.treeCanopyGenHeight,
+					(feature) -> this.treeFeatureSet.contains(feature) || this.groundCoverFeatureSet.contains(feature)));
 		}
 		return (canopy != DhTreeCanopy.EMPTY) ? canopy : null;
 	}
@@ -456,7 +453,7 @@ public final class DhRoughFeatureGenerator
 	 * so features may need to be clipped if the real water is shallower.
 	 *
 	 * @param groundBlockGetter returns the underwater surface block for a biome at a given position
-	 * @return null if the biome doesn't have any coral
+	 * @return null if the biome doesn't have any coral or ground cover
 	 */
 	@Nullable
 	public DhRoughFeatureGenerator.DhTreeCanopy getUnderwaterCanopy(Holder<Biome> biome, IGroundBlockGetter groundBlockGetter)
@@ -465,7 +462,8 @@ public final class DhRoughFeatureGenerator
 		if (canopy == null)
 		{
 			canopy = this.underwaterCanopyByBiome.computeIfAbsent(biome,
-				(key) -> this.createCanopy(key, groundBlockGetter, this.underwaterCanopyGenHeight, this.coralFeatureSet::contains));
+				(key) -> this.createCanopy(key, groundBlockGetter, this.underwaterCanopyGenHeight,
+					(feature) -> this.coralFeatureSet.contains(feature) || this.groundCoverFeatureSet.contains(feature)));
 		}
 		return (canopy != DhTreeCanopy.EMPTY) ? canopy : null;
 	}

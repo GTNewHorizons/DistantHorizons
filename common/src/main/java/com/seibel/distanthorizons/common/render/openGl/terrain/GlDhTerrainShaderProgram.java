@@ -18,6 +18,7 @@ import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePostGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePreGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexPointer;
+import com.seibel.distanthorizons.common.render.openGl.postProcessing.fog.GlDhFogUniforms;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftGLWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.LightMapWrapper;
 import com.seibel.distanthorizons.core.config.Config;
@@ -37,6 +38,8 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
+
+import java.util.HashMap;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -65,8 +68,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	
 	private boolean init = false;
 	
-	/** one for each vertex format, see EDhApiTerrainVertexFormat */
-	private GlAbstractVertexAttribute noOffsetVao;
+	/** one for each vertex format, see {@link EDhApiTerrainVertexFormat} */
+	private final HashMap<EDhApiTerrainVertexFormat, GlAbstractVertexAttribute> noOffsetVaoByVertexFormat = new HashMap<>();
+	
 	/** quad records have no vertex attributes */
 	private int recordVao;
 	/** set from the render parameters each frame */
@@ -105,6 +109,10 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public int uNoiseSteps = -1;
 	public int uNoiseIntensity = -1;
 	public int uNoiseDropoff = -1;
+	
+	// Fog Uniforms
+	public int uApplyFog = -1;
+	private GlDhFogUniforms fogUniforms;
 	
 	// Debug Uniform
 	public int uIsWhiteWorld = -1;
@@ -160,11 +168,23 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uNoiseIntensity = this.getUniformLocation("uNoiseIntensity");
 		this.uNoiseDropoff = this.getUniformLocation("uNoiseDropoff");
 		
+		// Fog Uniforms
+		this.uApplyFog = this.getUniformLocation("uApplyFog");
+		this.fogUniforms = new GlDhFogUniforms(this);
+		
 		// Debug Uniform
 		this.uIsWhiteWorld = this.getUniformLocation("uIsWhiteWorld");
 		
 		
-		this.noOffsetVao = createVao(EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE);
+		// generate the VAOs for all non-indexed vertex formats
+		for (EDhApiTerrainVertexFormat format : EDhApiTerrainVertexFormat.values())
+		{
+			if (!format.indexed)
+			{
+				this.noOffsetVaoByVertexFormat.put(format, createVao(format));
+			}
+		}
+		
 		this.recordVao = LWJGL.glGenVertexArrays();
 		
 		this.init = true;
@@ -176,13 +196,37 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			: new GlVertexAttributePreGL43(); // also binds AbstractVertexAttribute
 		vao.bind();
 		
-		// short: x, y, z, meta
-		//      meta: byte skylight, byte blocklight, byte microOffset
-		vao.setVertexAttribute(0, 0, GlVertexPointer.addUnsignedShortsPointer(4, false, true));
-		// byte: r, g, b, a
-		vao.setVertexAttribute(0, 1, GlVertexPointer.addUnsignedBytesPointer(4, true, false));
-		// byte: iris material ID, normal index, 2 spacers
-		vao.setVertexAttribute(0, 2, GlVertexPointer.addUnsignedBytesPointer(4, true, true));
+		
+		if (vertexFormat == EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE)
+		{
+			// short: x, y, z, meta
+			//      meta: byte skylight, byte blocklight, byte microOffset
+			vao.setVertexAttribute(0, 0, GlVertexPointer.addUnsignedShortsPointer(4, false, true));
+			// byte: r, g, b, a
+			vao.setVertexAttribute(0, 1, GlVertexPointer.addUnsignedBytesPointer(4, true, false));
+			// byte: iris material ID, normal index, 2 spacers
+			vao.setVertexAttribute(0, 2, GlVertexPointer.addUnsignedBytesPointer(4, true, true));
+		}
+		else if (vertexFormat == EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE_OFFSET)
+		{
+			// short: x, y, z, meta
+			//      meta: byte skylight, byte blocklight, byte microOffset
+			vao.setVertexAttribute(0, 0, GlVertexPointer.addUnsignedShortsPointer(4, false, true));
+			// byte: r, g, b, a
+			vao.setVertexAttribute(0, 1, GlVertexPointer.addUnsignedBytesPointer(4, true, false));
+			// byte: iris material ID, normal index, texture tile ID (2 bytes)
+			vao.setVertexAttribute(0, 2, GlVertexPointer.addUnsignedBytesPointer(4, true, true));
+			// byte: sub-block offset x, y, z (256ths of a block), flags
+			vao.setVertexAttribute(0, 3, GlVertexPointer.addUnsignedBytesPointer(4, false, true));
+			// byte: u, v, normal (2 bytes)
+			vao.setVertexAttribute(0, 4, GlVertexPointer.addUnsignedBytesPointer(4, false, true));
+		}
+		else
+		{
+			// shouldn't happen, but just in case
+			throw new UnsupportedOperationException("VAO creation not implemented for vertex format ["+vertexFormat.name()+"].");
+		}
+		
 		
 		try
 		{
@@ -190,7 +234,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		}
 		catch (RuntimeException e)
 		{
-			System.out.println(vertexFormat);
+			LOGGER.fatal("Failed to create VAO for vertex format ["+vertexFormat.name()+"]", e);
 			throw e;
 		}
 		
@@ -219,7 +263,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		}
 		else
 		{
-			this.noOffsetVao.bind();
+			GlAbstractVertexAttribute vao = this.noOffsetVaoByVertexFormat.get(this.vertexFormat);
+			vao.bind();
 		}
 	}
 	@Override
@@ -232,7 +277,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		}
 		else
 		{
-			this.noOffsetVao.unbind();
+			GlAbstractVertexAttribute vao = this.noOffsetVaoByVertexFormat.get(this.vertexFormat);
+			vao.unbind();
 		}
 	}
 	
@@ -242,7 +288,11 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	@Override
 	public void free()
 	{
-		this.noOffsetVao.free();
+		for (EDhApiTerrainVertexFormat format : this.noOffsetVaoByVertexFormat.keySet())
+		{
+			this.noOffsetVaoByVertexFormat.get(format).free();
+		}
+		
 		LWJGL.glDeleteVertexArrays(this.recordVao);
 		super.free();
 	}
@@ -253,7 +303,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		// quad records are bound in render()
 		if (!this.usesQuadRecords())
 		{
-			this.noOffsetVao.bindBufferToAllBindingPoints(vbo);
+			GlAbstractVertexAttribute vao = this.noOffsetVaoByVertexFormat.get(this.vertexFormat);
+			vao.bindBufferToAllBindingPoints(vbo);
 		}
 	}
 	
@@ -363,6 +414,15 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers)
 	{
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
+		
+		// transparent LODs are drawn after the fog pass
+		boolean applyFog = !opaquePass && renderEventParam.transparentLodsApplyFog;
+		super.bind();
+		this.setUniform(this.uApplyFog, applyFog);
+		if (applyFog)
+		{
+			this.fogUniforms.setUniforms(renderEventParam, renderEventParam.fogRenderParam);
+		}
 		
 		//=======================//
 		// debug wireframe setup //

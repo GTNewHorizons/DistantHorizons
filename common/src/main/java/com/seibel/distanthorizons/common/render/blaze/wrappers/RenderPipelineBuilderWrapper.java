@@ -417,7 +417,12 @@ public class RenderPipelineBuilderWrapper
 
 			for (String name : this.texelBufferNames)
 			{
+				#if MC_VER <= MC_26_2_0
+				// must match the shader's DH_RGBA8_FORMATS define
+				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA8_UNORM);
+				#else
 				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT);
+				#endif
 			}
 			
 			BindGroupLayout bindGroup = bindGroupBuilder.build();

@@ -31,4 +31,21 @@ If you use AI to generate code, make sure you understand that code before pushin
   - If Minecraft version-specific code is needed then try to make it as generic as possible, i.e. work with general concepts instead of concrete Minecraft classes whenever possible, like a chunk being 16 blocks wide, or world gen being handled in steps.
   - If new Minecraft version-specific code is needed for a given feature please bring that up before adding it so the pros/cons can be weighed by the developer.
 
+## Code structure
+
+- When writing if-then statemments try to use if-else blocks instead of ternary statements for legibility
+- Use code regions for sub-file organization
+	- If a file already has regions organize new methods/classes in using those existing regions if possible, but if the new code doesn't fit within one of the new regions, create a new region
+	- region should be written in the following format:
+```java
+//============//
+// block name //
+//============//
+//region block name
+
+// my new code here
+
+//endregion block name
+```
+
 

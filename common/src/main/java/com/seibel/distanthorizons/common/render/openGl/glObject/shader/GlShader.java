@@ -26,11 +26,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
-import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
-import com.seibel.distanthorizons.core.render.DhApiRenderProxy;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -48,7 +46,8 @@ public class GlShader
 			.chatLevelConfig(Config.Common.Logging.logRendererGLEventToChat)
 			.build();
 	
-	private static final String TERRAIN_DECODE_INCLUDE_LINE = "#include <distanthorizons:terrain_decode.glsl>";
+	private static final String INCLUDE_LINE_START = "#include <distanthorizons:";
+	private static final String INCLUDE_FOLDER = "assets/distanthorizons/shaders/include/";
 
 	
 	/** OpenGL shader ID */
@@ -138,9 +137,10 @@ public class GlShader
 			while ((line = reader.readLine()) != null)
 			{
 				// GL doesn't use includes, manually insert the code ourselves
-				if (line.equals(TERRAIN_DECODE_INCLUDE_LINE))
+				if (line.startsWith(INCLUDE_LINE_START))
 				{
-					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat.INDEXED_POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META));
+					String fileName = line.substring(INCLUDE_LINE_START.length(), line.indexOf('>'));
+					stringBuilder.append(loadFile(INCLUDE_FOLDER + fileName, false));
 				}
 				else
 				{
