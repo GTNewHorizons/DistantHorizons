@@ -401,7 +401,7 @@ public class DhLightingEngine
 					previousBlockState = neighbourBlockState;
 					
 					// Math.max(1, ...) is used so that the propagated light level always drops by at least 1, preventing infinite cycles.
-					int targetLightLevel = lightValue - Math.max(1, neighbourBlockState.getOpacity());
+					int targetLightLevel = lightValue - Math.max(1, neighbourBlockState.getLightOpacity());
 					if (targetLightLevel > currentBlockLight)
 					{
 						// this position is darker than the new light value, update/set it
@@ -591,7 +591,7 @@ public class DhLightingEngine
 							else
 							{
 								// determine how much light should be absorbed by this column
-								int absorption = dataSource.mapping.getBlockStateWrapper(FullDataPointUtil.getId(above)).getOpacity() * FullDataPointUtil.getHeight(above);
+								int absorption = dataSource.mapping.getBlockStateWrapper(FullDataPointUtil.getId(above)).getLightOpacity() * FullDataPointUtil.getHeight(above);
 								if (absorption < aboveLight)
 								{
 									// the above data point is partially translucent,

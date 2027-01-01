@@ -47,6 +47,11 @@ public interface IBlockStateWrapper extends IDhApiBlockStateWrapper
 	 * @see LodUtil#BLOCK_FULLY_TRANSPARENT
 	 */
 	int getOpacity();
+	/** 
+	 * How many light levels are lost on the way through this block, in the same range as {@link #getOpacity()}. <br>
+	 * Leaves can't be seen through in LODs, but light still gets through them.
+	 */
+	default int getLightOpacity() { return this.getOpacity(); }
 	
 	/**
 	 * @see LodUtil#MAX_MC_LIGHT

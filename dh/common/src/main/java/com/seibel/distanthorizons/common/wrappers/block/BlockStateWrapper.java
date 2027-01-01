@@ -206,6 +206,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	private final int hashCode;
 	/** Should be between {@link LodUtil#BLOCK_FULLY_OPAQUE} and {@link LodUtil#BLOCK_FULLY_OPAQUE} */
 	private final int opacity;
+	private final int lightOpacity;
 	/** used by the Iris shader mod to determine how each LOD should be rendered */
 	private byte blockMaterialId = 0;
 	
@@ -516,6 +517,21 @@ public class BlockStateWrapper implements IBlockStateWrapper
 					baseOpacity = LodUtil.BLOCK_FULLY_TRANSPARENT + 1;
 				}
 				this.opacity = baseOpacity;
+			}
+			
+			#if MC_VER <= MC_1_7_10
+			if (this.blockState != null
+				&& this.opacity != LodUtil.BLOCK_FULLY_TRANSPARENT
+				&& (overrideEventParam == null || overrideEventParam.getOpacity() == null))
+			{
+				// water takes 3 levels per block and leaves 1, other than in modern versions
+				int gameOpacity = this.blockState.getBlock().getLightOpacity();
+				this.lightOpacity = (gameOpacity >= LodUtil.MAX_MC_LIGHT) ? LodUtil.BLOCK_FULLY_OPAQUE : Math.max(gameOpacity, LodUtil.BLOCK_FULLY_TRANSPARENT);
+			}
+			else
+			#endif
+			{
+				this.lightOpacity = this.opacity;
 			}
 			
 			// allow overriding if present 
@@ -1629,6 +1645,8 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	
 	@Override
 	public int getOpacity() { return this.opacity; }
+	@Override
+	public int getLightOpacity() { return this.lightOpacity; }
 	
 	@Override
 	public int getLightEmission() { return getLightEmission(this.blockState); }
