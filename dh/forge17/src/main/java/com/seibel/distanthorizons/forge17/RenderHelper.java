@@ -165,11 +165,15 @@ public class RenderHelper
 	//=====//
 	//region
 	
+    public static void disableFogBeforeOverlay() { LWJGL.glDisable(GL32.GL_FOG); }
+
     public static void enableFog() { LWJGL.glEnable(GL32.GL_FOG); }
 
     public static void disableFogDuringSetup() 
     {
-        if (!MixinVanillaFogCommon.cancelFog()) 
+        boolean cancelFog = MixinVanillaFogCommon.cancelFog();
+        ClientApi.RENDER_STATE.vanillaFogEnabled = !cancelFog;
+        if (!cancelFog)
 		{
             return;
         }
