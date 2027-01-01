@@ -3,6 +3,7 @@ package com.seibel.distanthorizons.core.generation.queues;
 import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiDistantGeneratorProgressDisplayLocation;
 import com.seibel.distanthorizons.core.api.internal.ClientApi;
 import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.level.DhServerLevel;
 import com.seibel.distanthorizons.core.level.IDhLevel;
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -106,19 +107,18 @@ public abstract class AbstractLodRequestState
 	}
 	private void sendRetrievalProgress()
 	{
-		// format the remaining chunks
-		long remainingChunkCount = this.retrievalQueue.getRetrievalEstimatedRemainingChunkCount();
-		remainingChunkCount += this.retrievalQueue.getQueuedChunkCount();
-		String remainingChunkCountStr = F3Screen.NUMBER_FORMAT.format(remainingChunkCount);
+		// format the remaining chunks or LODs
+		ProgressEstimate progress = this.getProgressEstimate();
 		
-		String message = "DH is "+this.retrievalQueue.getRetrievalTypeName()+". ";
+		
+		String message = "DH is "+this.retrievalQueue.getRetrievalTypeName()+" "+progress.retrievalTypeName+". ";
 		if (this.dhLevel.getClass() == DhServerLevel.class)
 		{
 			// server levels can have multiple world generators running at once,
 			// this helps us track of which queue is which
 			message += "For " + this.dhLevel.getLevelWrapper().getDimensionName() + " ";
 		}
-		message += remainingChunkCountStr + " left.";
+		message += progress.remainingCountStr + " left.";
 		
 		// show a message about how to disable progress logging if requested
 		int msToShowDisableInstructions = Config.Common.WorldGenerator.generationProgressDisableMessageDisplayTimeInSeconds.get() * 1_000;
@@ -136,20 +136,20 @@ public abstract class AbstractLodRequestState
 		}
 		
 		// add the remaining time estimate if available
-		double chunksPerSec = this.getEstimatedChunksPerSecond();
-		if (chunksPerSec > 0)
+		//double genCountPerSec = this.getGenEstimatedCountPerSecond(retrievalType);
+		if (progress.countPerSec > 0)
 		{
-			long estimatedRemainingTime = (long) (remainingChunkCount / chunksPerSec);
-			message += " ETA: " + FormatUtil.formatEta(Duration.ofSeconds(estimatedRemainingTime));
+			long estimatedRemainingTime = (long) (progress.remainingCount / progress.countPerSec);
+			message += " ETA: " + FormatUtil.formatSecEta(estimatedRemainingTime);
 			
 			if (Config.Common.WorldGenerator.generationProgressIncludeChunksPerSecond.get())
 			{
-				message += " at " + F3Screen.NUMBER_FORMAT.format(chunksPerSec) + " chunks/sec";
+				message += " at " + F3Screen.NUMBER_FORMAT.format(progress.countPerSec) + " per sec";
 			}
 		}
 		
-		// only log if there are chunks needing to be generated
-		if (remainingChunkCount != 0)
+		// only log if there is something needing to be generated
+		if (progress.remainingCount != 0)
 		{
 			// determine where to log
 			EDhApiDistantGeneratorProgressDisplayLocation displayLocation = Config.Common.WorldGenerator.showGenerationProgress.get();
@@ -176,12 +176,71 @@ public abstract class AbstractLodRequestState
 		}
 	}
 	
-	/** @return -1 if this method isn't supported or available */
-	public double getEstimatedChunksPerSecond()
+	//endregion
+	
+	
+	
+	//=====================//
+	// progress estimating //
+	//=====================//
+	//region progress estimating
+	
+	public ProgressEstimate getProgressEstimate()
 	{
-		RollingAverage avg = this.retrievalQueue.getRollingAverageChunkGenTimeInMs();
+		long lodGenEstimate = this.getGenEstimatedRemainingCount(ERetrievalType.N_SIZED);
+		
+		
+		ERetrievalType retrievalType = ERetrievalType.N_SIZED;
+		long remainingCount = lodGenEstimate;
+		String retrievalTypeName = "LODs";
+		// N-sized LODs are generated first, so show those
+		// tasks first over chunk-sized requests
+		if (lodGenEstimate <= 0)
+		{
+			retrievalType = ERetrievalType.CHUNK_SIZED;
+			remainingCount = this.getGenEstimatedRemainingCount(ERetrievalType.CHUNK_SIZED);
+			retrievalTypeName = "chunks";
+		}
+		
+		double genCountPerSec = this.getGenEstimatedCountPerSecond(retrievalType);
+		String remainingCountStr = F3Screen.NUMBER_FORMAT.format(remainingCount);
+		
+		return new ProgressEstimate(
+			retrievalType, retrievalTypeName, 
+			remainingCount, remainingCountStr, 
+			genCountPerSec
+		);
+	}
+	
+	/** @return the number of chunks or LODs that are queued, in progress, or waiting to be queued */
+	private long getGenEstimatedRemainingCount(ERetrievalType retrievalType)
+	{
+		if (retrievalType == ERetrievalType.CHUNK_SIZED)
+		{
+			return this.retrievalQueue.getRetrievalEstimatedRemainingChunkCount() + this.retrievalQueue.getQueuedChunkCount();
+		}
+		else
+		{
+			return this.retrievalQueue.getRetrievalEstimatedRemainingLodCount() + this.retrievalQueue.getQueuedLodCount();
+		}
+	}
+	
+	/** @return the number of chunks or LODs retrieved per second, -1 if this method isn't supported or available */
+	private double getGenEstimatedCountPerSecond(ERetrievalType retrievalType)
+	{
+		RollingAverage avg = (retrievalType == ERetrievalType.CHUNK_SIZED)
+			? this.retrievalQueue.getRollingAverageChunkGenTimeInMs()
+			: this.retrievalQueue.getRollingAverageLodGenTimeInMs();
 		if (avg == null)
 		{
+			return -1;
+		}
+		
+		double averageTimeInMs = avg.getAverage();
+		if (!(averageTimeInMs > 0))
+		{
+			// NaN if nothing has been retrieved yet,
+			// zero if everything finished in under a millisecond
 			return -1;
 		}
 		
@@ -193,16 +252,16 @@ public abstract class AbstractLodRequestState
 			threadCount = executor.getPoolSize();
 		}
 		
-		// convert chunk generation time in milliseconds to chunks per second
-		double chunksPerSecond = (1 / avg.getAverage()) * 1_000;
-		// estimate the number of chunks that can be processed per second by all threads
+		// convert generation time in milliseconds to chunks/LODs per second
+		double genCountPerSecond = (1 / averageTimeInMs) * 1_000;
+		// estimate the number of chunks/LODs that can be processed per second by all threads
 		// Note: this is probably higher than the actual number, we might want to drop this by 1 or 2 to give a more realistic estimate
-		chunksPerSecond = threadCount * chunksPerSecond;
+		genCountPerSecond = threadCount * genCountPerSecond;
 		
-		return chunksPerSecond;
+		return genCountPerSecond;
 	}
 	
-	//endregion
+	//endregion progress estimating
 	
 	
 	
@@ -232,6 +291,41 @@ public abstract class AbstractLodRequestState
 	}
 	
 	//endregion
+	
+	
+	
+	//================//
+	// helper classes //
+	//================//
+	//region helper classes
+	
+	public static class ProgressEstimate
+	{
+		public ERetrievalType retrievalType;
+		public String retrievalTypeName;
+		
+		public long remainingCount;
+		public String remainingCountStr;
+		
+		public double countPerSec;
+		
+		
+		public ProgressEstimate(
+			ERetrievalType retrievalType, String retrievalTypeName, 
+			long remainingCount, String remainingCountStr,
+			double countPerSec)
+		{
+			this.retrievalType = retrievalType;
+			this.retrievalTypeName = retrievalTypeName;
+			
+			this.remainingCount = remainingCount;
+			this.remainingCountStr = remainingCountStr;
+			
+			this.countPerSec = countPerSec;
+		}
+	}
+	
+	//endregion helper classes
 	
 	
 	

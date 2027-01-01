@@ -4,6 +4,7 @@ import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.file.fullDatafile.V2.FullDataSourceProviderV2;
 import com.seibel.distanthorizons.core.generation.tasks.DataSourceRetrievalResult;
 import com.seibel.distanthorizons.core.generation.tasks.ERetrievalResultState;
+import com.seibel.distanthorizons.core.generation.tasks.ERetrievalType;
 import com.seibel.distanthorizons.core.level.DhClientLevel;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.multiplayer.client.AbstractFullDataNetworkRequestQueue;
@@ -22,12 +23,16 @@ public class RemoteWorldRetrievalQueue extends AbstractFullDataNetworkRequestQue
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
 	
-	private long estimatedTotalChunkCount;
+	private volatile long estimatedRemainingChunkCount = 0;
+	private volatile long estimatedRemainingLodCount = 0;
 	
 	private boolean canRegenerate = false;
 	
 	private final RollingAverage rollingAverageChunkGenTimeInMs = new RollingAverage(1_000);
 	@Override public RollingAverage getRollingAverageChunkGenTimeInMs() { return this.rollingAverageChunkGenTimeInMs; }
+	
+	private final RollingAverage rollingAverageLodGenTimeInMs = new RollingAverage(1_000);
+	@Override public RollingAverage getRollingAverageLodGenTimeInMs() { return this.rollingAverageLodGenTimeInMs; }
 	
 	
 	
@@ -53,7 +58,18 @@ public class RemoteWorldRetrievalQueue extends AbstractFullDataNetworkRequestQue
 	public byte highestDataDetail() { return LodUtil.BLOCK_DETAIL_LEVEL; }
 	
 	@Override 
-	public String getRetrievalTypeName() { return "downloading LODs"; }
+	public String getRetrievalTypeName() { return "downloading"; }
+	
+	@Override
+	public ERetrievalType getRetrievalTypeForPos(long pos)
+	{
+		if (!this.networkState.sessionConfig.getGeneratorPlan().surfaceGenEnabled)
+		{
+			return ERetrievalType.CHUNK_SIZED;
+		}
+		
+		return IFullDataSourceRetrievalQueue.super.getRetrievalTypeForPos(pos);
+	}
 	
 	@Override
 	public CompletableFuture<DataSourceRetrievalResult> submitRetrievalTask(long sectionPos, byte requiredDataDetail)
@@ -64,17 +80,23 @@ public class RemoteWorldRetrievalQueue extends AbstractFullDataNetworkRequestQue
 		CompletableFuture<DataSourceRetrievalResult> future = super.submitRequest(sectionPos, /* client timestamp */null);
 		future.thenAccept((DataSourceRetrievalResult result) -> 
 		{
+			// only add the time on successes
+			// it won't be a perfect estimate but fails will often come back faster, skewing the time faster
 			if (result.state == ERetrievalResultState.SUCCESS)
 			{
 				long totalGenTimeInMs = System.currentTimeMillis() - generationStartMsTime;
-
-				int chunkWidth = DhSectionPos.getChunkWidth(sectionPos);
-				int chunkCount = chunkWidth * chunkWidth;
-				double timePerChunk = (double) totalGenTimeInMs / (double) chunkCount;
-
-				// only add the time on successes
-				// it won't be a perfect estimate but fails will often come back faster, skewing the time faster
-				this.rollingAverageChunkGenTimeInMs.add(timePerChunk);
+				
+				if (this.getRetrievalTypeForPos(sectionPos) == ERetrievalType.CHUNK_SIZED)
+				{
+					int chunkWidth = DhSectionPos.getChunkWidth(sectionPos);
+					int chunkCount = chunkWidth * chunkWidth;
+					double timePerChunk = (double) totalGenTimeInMs / (double) chunkCount;
+					this.rollingAverageChunkGenTimeInMs.add(timePerChunk);
+				}
+				else
+				{
+					this.rollingAverageLodGenTimeInMs.add(totalGenTimeInMs);
+				}
 			}
 		});
 		return future;
@@ -132,12 +154,34 @@ public class RemoteWorldRetrievalQueue extends AbstractFullDataNetworkRequestQue
 	//===============//
 	
 	@Override
-	public long getRetrievalEstimatedRemainingChunkCount() { return this.estimatedTotalChunkCount; }
+	public long getRetrievalEstimatedRemainingChunkCount() { return this.estimatedRemainingChunkCount; }
 	@Override
-	public void setRetrievalEstimatedRemainingChunkCount(long newEstimate) { this.estimatedTotalChunkCount = newEstimate; }
+	public void setRetrievalEstimatedRemainingChunkCount(long newEstimate) { this.estimatedRemainingChunkCount = newEstimate; }
+	
+	@Override
+	public long getRetrievalEstimatedRemainingLodCount() { return this.estimatedRemainingLodCount; }
+	@Override
+	public void setRetrievalEstimatedRemainingLodCount(long newEstimate) { this.estimatedRemainingLodCount = newEstimate; }
 	
 	@Override 
-	public int getQueuedChunkCount() { return 0; }
+	public long getQueuedChunkCount() { return this.getQueuedCount(ERetrievalType.CHUNK_SIZED); }
+	@Override 
+	public long getQueuedLodCount() { return this.getQueuedCount(ERetrievalType.N_SIZED); }
+	private long getQueuedCount(ERetrievalType retrievalType)
+	{
+		long count = 0;
+		
+		// in-progress tasks stay in this map until they finish
+		for (long pos : this.waitingTasksBySectionPos.keySet())
+		{
+			if (this.getRetrievalTypeForPos(pos) == retrievalType)
+			{
+				count += this.getRetrievalCountForPos(pos);
+			}
+		}
+		
+		return count;
+	}
 	
 	
 }

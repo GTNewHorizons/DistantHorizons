@@ -155,7 +155,7 @@ public class ColumnRenderSource extends AbstractPhantomArrayList
 		this.attributeContainer = this.pooledArraysCheckout.getByteArray(0, maxDatapointCount * RenderDataPointAttributeUtil.RECORD_SIZE_IN_BYTES);
 		this.modelsDisabledByColumn = this.pooledArraysCheckout.getByteArray(1, columnCount);
 	}
-	private static boolean texturedLodsEnabledAtDetailLevel(byte dataDetailLevel)
+	public static boolean texturedLodsEnabledAtDetailLevel(byte dataDetailLevel)
 	{
 		return Config.Client.Advanced.Graphics.Texture.enableTexturedLods.get()
 			&& dataDetailLevel <= Config.Client.Advanced.Graphics.Texture.maxTexturedLodDetailLevel.get();

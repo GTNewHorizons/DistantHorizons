@@ -769,8 +769,6 @@ public class Config
 							+ "If true nearby LODs will render blocks with their real shape \n"
 							+ "instead of full cubes. \n"
 							+ "If false all LODs render as full cubes. \n"
-							+ " \n"
-							+ "Only applies to the highest detail LODs. \n"
 							+ "")
 						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
 						.addListener(BlockModelConfigEventHandler.INSTANCE)

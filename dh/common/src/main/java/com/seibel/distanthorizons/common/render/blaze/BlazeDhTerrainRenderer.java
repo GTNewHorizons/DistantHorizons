@@ -34,6 +34,7 @@ import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeR
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
 import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
+import com.seibel.distanthorizons.common.render.blaze.postProcessing.BlazeDhFogRenderer;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.RenderPassWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.RenderPipelineBuilderWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeBlockTextureAtlas;
@@ -116,11 +117,11 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			pipelineBuilder.withDepthWrite(true);
 			if (this.currentRenderDef.getDepthDirection() == EDhApiDepthDirection.FORWARD_Z)
 			{
-				pipelineBuilder.withDepthTest(RenderPipelineBuilderWrapper.EDhDepthTest.LESS);
+				pipelineBuilder.withDepthTest(RenderPipelineBuilderWrapper.EDhDepthTest.LESS_OR_EQUAL);
 			}
 			else
 			{
-				pipelineBuilder.withDepthTest(RenderPipelineBuilderWrapper.EDhDepthTest.GREATER);
+				pipelineBuilder.withDepthTest(RenderPipelineBuilderWrapper.EDhDepthTest.GREATER_OR_EQUAL);
 			}
 			pipelineBuilder.withColorWrite(true);
 			pipelineBuilder.withPolygonMode(RenderPipelineBuilderWrapper.EDhPolygonMode.FILL);
@@ -130,8 +131,9 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			pipelineBuilder.withSampler("uQuadRecords");
 			pipelineBuilder.withTexelBuffer("uModelQuadTable");
 
-			#if MC_VER <= MC_26_1_2
-			// only 8 bit color formats exist
+			#if MC_VER <= MC_26_2_0
+			// MC 26.1 and older: only 8 bit color formats exist
+			// MC 26.2: see BlazeTextureWrapper.createQuadRecords()
 			pipelineBuilder.withShaderDefine("DH_RGBA8_FORMATS");
 			#endif
 			#if MC_VER > MC_26_2_0
@@ -274,6 +276,9 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 					dhNearClipDistance += 16f;
 				}
 				
+				// transparent LODs are drawn after the fog pass
+				boolean applyFog = !opaquePass && renderEventParam.transparentLodsApplyFog;
+				
 				
 				// upload data //
 				this.fragUniformBufferWrapper
@@ -283,6 +288,9 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 					.putInt(Config.Client.Advanced.Graphics.NoiseTexture.noiseDropoff.get()) // uNoiseDropoff
 					.putInt(Config.Client.Advanced.Graphics.Quality.ditherDhFade.get() ? 1 : 0) // uDitherDhRendering
 					.putInt(Config.Client.Advanced.Graphics.NoiseTexture.enableNoiseTexture.get() ? 1 : 0) // uNoiseEnabled
+					.putInt(applyFog ? 1 : 0) // uApplyFog
+				;
+				BlazeDhFogRenderer.putFogUniforms(this.fragUniformBufferWrapper, renderEventParam, renderEventParam.fogRenderParam)
 					.finishAndUpload()
 				;
 			}

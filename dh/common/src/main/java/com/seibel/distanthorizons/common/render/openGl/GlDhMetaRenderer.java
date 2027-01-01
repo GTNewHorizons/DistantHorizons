@@ -200,11 +200,11 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 		GLMC.enableDepthTest();
 		if (renderEventParam.renderDefinition.getDepthDirection() == EDhApiDepthDirection.FORWARD_Z)
 		{
-			GLMC.glDepthFunc(GL11.GL_LESS);
+			GLMC.glDepthFunc(GL11.GL_LEQUAL);
 		}
 		else
 		{
-			GLMC.glDepthFunc(GL11.GL_GREATER);
+			GLMC.glDepthFunc(GL11.GL_GEQUAL);
 		}
 		GLMC.enableDepthMask();
 		

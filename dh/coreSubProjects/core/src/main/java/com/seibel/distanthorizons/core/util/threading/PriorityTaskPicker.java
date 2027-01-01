@@ -5,6 +5,7 @@ import com.seibel.distanthorizons.core.config.listeners.IConfigListener;
 import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.logging.f3.F3Screen;
+import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
 import com.seibel.distanthorizons.core.util.objects.RollingAverage;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import org.jetbrains.annotations.NotNull;
@@ -39,6 +40,7 @@ public class PriorityTaskPicker
 	 * to queue their work.
 	 */
 	private static final int MS_TO_CHECK_ON_PAUSED_THREADS = 1_000;
+	private static final int MAX_SHUTDOWN_WAIT_IN_MS = 5_000;
 	
 	private final AtomicReference<ScheduledFuture<?>> scheduledFutureRef = new AtomicReference<>();
 	private final Runnable startNextTaskBlockingRunnable = () -> this.startNextTask(true);
@@ -215,10 +217,19 @@ public class PriorityTaskPicker
 				Executor executor = this.executors.get(i);
 				if (executor != null)
 				{
-					if (!executor.awaitTermination(5, TimeUnit.SECONDS))
+					if (RenderThreadTaskHandler.INSTANCE.isCurrentThread())
 					{
-						executor.shutdownNow();
+						// this is called on the render thread when leaving a world,
+						// but uploading LODs waits for the render thread,
+						// so those tasks would never finish if we only wait here
+						RenderThreadTaskHandler.INSTANCE.runTasksIfOnRenderThreadForMs(MAX_SHUTDOWN_WAIT_IN_MS);
 					}
+					else
+					{
+						executor.awaitTermination(MAX_SHUTDOWN_WAIT_IN_MS, TimeUnit.MILLISECONDS);
+					}
+					
+					executor.shutdownNow();
 				}
 			}
 		}

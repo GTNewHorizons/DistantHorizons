@@ -65,11 +65,11 @@ public class ColumnModel
 	}
 	
 	/** Transparent neighbors never hide quads */
-	private static boolean neighborHidesSide(long neighbor, @Nullable BlockRenderSet neighborSet, BlockRenderSet modelSet, EDhDirection side, boolean transparencyEnabled)
+	private static boolean neighborHidesSide(long neighbor, @Nullable BlockRenderSet neighborSet, BlockRenderSet modelSet, EDhDirection side, boolean sameSpace, boolean transparencyEnabled)
 	{
 		return RenderDataPointUtil.doesDataPointExist(neighbor)
 			&& !(transparencyEnabled && RenderDataPointUtil.getAlpha(neighbor) < 255)
-			&& (hasFullFace(neighborSet, side.opposite()) || modelSet.isSideHiddenBy(neighborSet, side));
+			&& (hasFullFace(neighborSet, side.opposite()) || (sameSpace && modelSet.isSideHiddenBy(neighborSet, side)));
 	}
 	
 	/** Fluid points only store the light at their top */
@@ -79,9 +79,9 @@ public class ColumnModel
 		return (byte) Math.max(topSkyLight - blocksBelowTop, LodUtil.MIN_MC_LIGHT);
 	}
 	
-	/** Fills in whether that side hides this block's quads and the sky light coming from it */
+	/** Fills in whether that side hides this model's quads and the sky light coming from it */
 	private static void checkSide(
-		EDhDirection side, short blockY, BlockRenderSet modelSet, short pointMinY, short pointMaxY, byte skyLight,
+		EDhDirection side, short modelMinY, short modelMaxY, int columnBlockWidth, BlockRenderSet modelSet, short pointMinY, short pointMaxY, byte skyLight,
 		long topData, long bottomData, @Nullable BlockRenderSet topSet, @Nullable BlockRenderSet bottomSet,
 		ColumnRenderView[] adjColumnViews, AdjacentColumnSets adjColumnSets, boolean transparencyEnabled,
 		boolean[] hiddenSides, byte[] sideLights)
@@ -90,25 +90,28 @@ public class ColumnModel
 		EDhDirection neighborSide = side.opposite();
 		if (side == EDhDirection.UP)
 		{
-			sideLights[faceIndex] = modelSet.blockState.isWaterlogged() ? getSkyLightInFluid(skyLight, pointMaxY, blockY) : skyLight;
-			// stacked blocks in the same point
-			hiddenSides[faceIndex] = (blockY + 1 < pointMaxY)
+			sideLights[faceIndex] = modelSet.blockState.isWaterlogged() ? getSkyLightInFluid(skyLight, pointMaxY, modelMaxY - 1) : skyLight;
+			// stacked models in the same point
+			hiddenSides[faceIndex] = (modelMaxY < pointMaxY)
 				? modelSet.blockState.isFaceFull(neighborSide) || modelSet.isSideHiddenBy(modelSet, side)
-				: RenderDataPointUtil.getYMin(topData) == pointMaxY && neighborHidesSide(topData, topSet, modelSet, side, transparencyEnabled);
+				: RenderDataPointUtil.getYMin(topData) == pointMaxY && neighborHidesSide(topData, topSet, modelSet, side, true, transparencyEnabled);
 			return;
 		}
 		else if (side == EDhDirection.DOWN)
 		{
 			sideLights[faceIndex] = RenderDataPointUtil.doesDataPointExist(bottomData) ? RenderDataPointUtil.getLightSky(bottomData) : LodUtil.MIN_MC_LIGHT;
-			hiddenSides[faceIndex] = (blockY > pointMinY)
+			hiddenSides[faceIndex] = (modelMinY > pointMinY)
 				? modelSet.blockState.isFaceFull(neighborSide) || modelSet.isSideHiddenBy(modelSet, side)
-				: RenderDataPointUtil.getYMax(bottomData) == pointMinY && neighborHidesSide(bottomData, bottomSet, modelSet, side, transparencyEnabled);
+				: RenderDataPointUtil.getYMax(bottomData) == pointMinY && neighborHidesSide(bottomData, bottomSet, modelSet, side, true, transparencyEnabled);
 			return;
 		}
 		
 		// the neighbor column is sorted top down
 		ColumnRenderView adjColumn = adjColumnViews[side.compassIndex];
-		for (int adjIndex = 0; adjIndex < adjColumn.size; adjIndex++)
+		short uncheckedMaxY = modelMaxY;
+		boolean sideHidden = true;
+		byte brightestLight = LodUtil.MIN_MC_LIGHT;
+		for (int adjIndex = 0; adjIndex < adjColumn.size && uncheckedMaxY > modelMinY; adjIndex++)
 		{
 			long adjPoint = adjColumn.get(adjIndex);
 			if (!RenderDataPointUtil.doesDataPointExist(adjPoint))
@@ -116,29 +119,56 @@ public class ColumnModel
 				break;
 			}
 			
-			// the air above a lower point
-			if (RenderDataPointUtil.getYMax(adjPoint) <= blockY)
+			short adjMinY = RenderDataPointUtil.getYMin(adjPoint);
+			short adjMaxY = RenderDataPointUtil.getYMax(adjPoint);
+			if (adjMinY >= uncheckedMaxY)
 			{
-				hiddenSides[faceIndex] = false;
-				sideLights[faceIndex] = RenderDataPointUtil.getLightSky(adjPoint);
-				return;
+				continue;
 			}
 			
-			if (RenderDataPointUtil.getYMin(adjPoint) <= blockY)
+			// the air above a lower point
+			if (adjMaxY < uncheckedMaxY)
 			{
-				hiddenSides[faceIndex] = neighborHidesSide(adjPoint, adjColumnSets.getDataPointRenderSet(side, adjIndex), modelSet, side, transparencyEnabled);
+				sideHidden = false;
+				brightestLight = (byte) Math.max(brightestLight, RenderDataPointUtil.getLightSky(adjPoint));
+				uncheckedMaxY = adjMaxY;
+				if (uncheckedMaxY <= modelMinY)
+				{
+					break;
+				}
+			}
+			
+			boolean sameSpace = isSameModelSpace(modelMinY, modelMaxY, adjMinY, adjMaxY, columnBlockWidth);
+			if (!neighborHidesSide(adjPoint, adjColumnSets.getDataPointRenderSet(side, adjIndex), modelSet, side, sameSpace, transparencyEnabled))
+			{
+				sideHidden = false;
 				byte adjSkyLight = RenderDataPointUtil.getLightSky(adjPoint);
 				if (RenderDataPointUtil.isFluid(adjPoint))
 				{
-					adjSkyLight = getSkyLightInFluid(adjSkyLight, RenderDataPointUtil.getYMax(adjPoint), blockY);
+					adjSkyLight = getSkyLightInFluid(adjSkyLight, adjMaxY, uncheckedMaxY - 1);
 				}
-				sideLights[faceIndex] = hiddenSides[faceIndex] ? LodUtil.MIN_MC_LIGHT : adjSkyLight;
-				return;
+				brightestLight = (byte) Math.max(brightestLight, adjSkyLight);
 			}
+			uncheckedMaxY = adjMinY;
 		}
 		
-		hiddenSides[faceIndex] = false;
-		sideLights[faceIndex] = LodUtil.MAX_MC_LIGHT;
+		// nothing is next to the rest of the side
+		if (uncheckedMaxY > modelMinY)
+		{
+			sideHidden = false;
+			brightestLight = LodUtil.MAX_MC_LIGHT;
+		}
+		
+		hiddenSides[faceIndex] = sideHidden;
+		sideLights[faceIndex] = brightestLight;
+	}
+	
+	/** True if the neighbor's model at that height has the same top and bottom */
+	private static boolean isSameModelSpace(short modelMinY, short modelMaxY, short adjMinY, short adjMaxY, int columnBlockWidth)
+	{
+		return modelMaxY <= adjMaxY
+			&& (adjMaxY - modelMaxY) % columnBlockWidth == 0
+			&& Math.max(modelMaxY - columnBlockWidth, adjMinY) == modelMinY;
 	}
 	
 	/** @return the stored set if the resolved state doesn't draw a model */
@@ -204,19 +234,21 @@ public class ColumnModel
 		int offsetY256 = Math.round(getVerticalModelOffset(offsetSeed, maxVerticalOffset) * unitsPerBlock);
 		int offsetZ256 = Math.round(getHorizontalModelOffset(offsetSeed >> MODEL_OFFSET_Z_SHIFT, maxHorizontalOffset) * unitsPerBlock);
 		
-		// blocks that look different depending on their neighbors are resolved per block
+		// blocks that look different depending on their neighbors are resolved per model
 		boolean needsRenderResolve = modelSet.blockState.needsRenderResolve();
 		
-		// the model is drawn per block of the point
-		for (short blockY = (short) (pointMaxY - 1); blockY >= blockMinY; blockY--)
+		// the lowest model is squished if it doesn't fit
+		int columnBlockWidth = quadBuilder.getColumnBlockWidth();
+		for (short modelMaxY = pointMaxY; modelMaxY > blockMinY; modelMaxY -= columnBlockWidth)
 		{
+			short modelMinY = (short) Math.max(modelMaxY - columnBlockWidth, blockMinY);
 			BlockRenderSet blockSet = needsRenderResolve
-				? getResolvedSet(modelSet, blockLookup, clientLevelWrapper, worldBlockX, blockY + clientLevelWrapper.getMinHeight(), worldBlockZ)
+				? getResolvedSet(modelSet, blockLookup, clientLevelWrapper, worldBlockX, modelMaxY - 1 + clientLevelWrapper.getMinHeight(), worldBlockZ)
 				: modelSet;
 			
 			for (EDhDirection side : EDhDirection.ALL)
 			{
-				checkSide(side, blockY, blockSet, blockMinY, pointMaxY, skyLight,
+				checkSide(side, modelMinY, modelMaxY, columnBlockWidth, blockSet, blockMinY, pointMaxY, skyLight,
 					topData, bottomData, topSet, bottomSet, adjColumnViews, adjColumnSets, transparencyEnabled,
 					hiddenSides, sideLights);
 			}
@@ -251,7 +283,7 @@ public class ColumnModel
 				// quads inside the block are lit by its brightest side
 				byte quadSkyLight = (modelQuad.cullDirection != null) ? sideLights[modelQuad.cullDirection.faceIndex] : brightestLight;
 				
-				quadBuilder.addModelQuad(modelQuad, blockMinX, blockY, blockMinZ, offsetX256, offsetY256, offsetZ256, quadColor, tileId, irisBlockMaterialId, blockId, quadSkyLight, blockLight, blockSet.isFlatNearSide);
+				quadBuilder.addModelQuad(modelQuad, blockMinX, modelMinY, blockMinZ, (short) (modelMaxY - modelMinY), offsetX256, offsetY256, offsetZ256, quadColor, tileId, irisBlockMaterialId, blockId, quadSkyLight, blockLight);
 			}
 		}
 	}

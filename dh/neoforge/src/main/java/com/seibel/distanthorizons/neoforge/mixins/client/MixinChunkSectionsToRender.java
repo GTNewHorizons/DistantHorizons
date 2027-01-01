@@ -19,7 +19,7 @@
 
 package com.seibel.distanthorizons.neoforge.mixins.client;
 
-#if MC_VER <= MC_1_21_11
+#if MC_VER <= MC_1_21_5
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -38,9 +38,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 #if MC_VER <= MC_1_21_10
-import com.seibel.distanthorizons.common.wrappers.world.ClientLevelWrapper;
 import com.seibel.distanthorizons.core.api.internal.ClientApi;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 #elif MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.textures.GpuSampler;
@@ -55,6 +53,33 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 public class MixinChunkSectionsToRender
 {
 	
+	//=====================//
+	// MC 1.21.6 - 1.21.11 //
+	//=====================//
+	//region
+
+	#if MC_VER <= MC_1_21_11
+
+	// must run before renderGroup gets canceled
+	#if MC_VER <= MC_1_21_10
+	@Inject(at = @At("HEAD"), method = "renderGroup", order = 800)
+	private void renderDeferredLayer(ChunkSectionLayerGroup chunkSectionLayerGroup, CallbackInfo ci)
+	#else
+	@Inject(at = @At("HEAD"), method = "renderGroup", order = 800)
+	private void renderDeferredLayer(ChunkSectionLayerGroup chunkSectionLayerGroup, GpuSampler gpuSampler, CallbackInfo ci)
+	#endif
+	{
+		if (chunkSectionLayerGroup == ChunkSectionLayerGroup.TRANSLUCENT)
+		{
+			ClientApi.INSTANCE.renderDeferredLodsForShaders();
+		}
+	}
+
+	#endif
+	//endregion
+
+
+
 	//====================//
 	// MC 26.1 or MC 26.2 //
 	//====================//

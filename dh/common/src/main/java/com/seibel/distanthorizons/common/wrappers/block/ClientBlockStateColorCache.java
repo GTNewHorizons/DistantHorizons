@@ -519,7 +519,7 @@ public class ClientBlockStateColorCache
 	#if MC_VER > MC_1_7_10
 	@Nullable
 	private List<BakedQuad> getUnculledQuads() throws Exception { return this.getQuadsForDirection(null); }
-	/** @return null if none of the block's quads are tinted */
+	/** @return null if none of the block's visible quads are tinted */
 	@Nullable
 	private BakedQuad findTintedQuad()
 	{
@@ -535,7 +535,9 @@ public class ClientBlockStateColorCache
 				
 				for (BakedQuad quad : quads)
 				{
-					if (ClientBlockStateTextureCache.isQuadTinted(quad))
+					// fully clear quads have no color
+					if (ClientBlockStateTextureCache.isQuadTinted(quad)
+						&& ColorUtil.getAlpha(calculateColorFromTexture(ClientBlockStateTextureCache.getQuadSprite(quad), EColorMode.getColorMode(this.blockState.getBlock()))) != 0)
 					{
 						return quad;
 					}

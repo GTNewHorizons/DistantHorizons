@@ -99,12 +99,6 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	 * where re-using a canopy is almost free.
 	 */
 	private static final byte MAX_REAL_FEATURE_DETAIL_LEVEL = 0;
-	/**
-	 * Ground cover (IE grass and flowers) is only rendered as block models at the block detail level,
-	 * so generating it for anything larger would be wasted time. <br>
-	 * Must be less than or equal to {@link #MAX_REAL_FEATURE_DETAIL_LEVEL} since it's placed alongside the real trees.
-	 */
-	private static final byte MAX_GROUND_COVER_DETAIL_LEVEL = LodUtil.BLOCK_DETAIL_LEVEL;
 	/** canopy trees can't be placed in water deeper than this, MC allows some swamp trees to be in shallow water */
 	private static final int MAX_CANOPY_WATER_DEPTH = 2;
 	
@@ -245,8 +239,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			
 			// Ground cover needs its own generation step so the renderer knows these columns have block models
 			// while chunk generation still replaces them, if enabled.
-			boolean groundCoverGenerated = (treeBlockColumnByBlockPos != null && detailLevel <= MAX_GROUND_COVER_DETAIL_LEVEL);
-			EDhApiWorldGenerationStep generationStep = groundCoverGenerated ? EDhApiWorldGenerationStep.ROUGH_FEATURES : EDhApiWorldGenerationStep.SURFACE;
+			EDhApiWorldGenerationStep generationStep = EDhApiWorldGenerationStep.ROUGH_FEATURES;
 			
 			
 			
@@ -1041,11 +1034,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			});
 		
 		int widthInChunks = blockWidth / LodUtil.CHUNK_WIDTH;
-		boolean includeGroundCover = (detailLevel <= MAX_GROUND_COVER_DETAIL_LEVEL);
 		featureGenerator.generateFeatures(roughWorldGenLevel,
 			chunkPosMinX - 1, chunkPosMinZ - 1,
-			chunkPosMinX + widthInChunks, chunkPosMinZ + widthInChunks,
-			includeGroundCover
+			chunkPosMinX + widthInChunks, chunkPosMinZ + widthInChunks
 		);
 		return DhRoughBlockColumn.createColumnByBlockPosFromPlacedBlocks(roughWorldGenLevel);
 	}
